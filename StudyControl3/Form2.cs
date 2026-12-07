@@ -1,0 +1,543 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Text;
+using System.Text.Json;
+using System.Windows.Forms;
+
+namespace StudyControl3
+{
+    public partial class Form2 : Form
+    {
+        public event EventHandler? StartRequested;
+        public event EventHandler? StopRequested;
+        public event EventHandler? ResetRequested;
+        public event EventHandler? TimerDisplayChanged;
+        public event EventHandler? ApplyRequested;
+
+        private bool isLoadingPreferences;
+        private bool savedTimerRunning;
+        private int savedRemainingSeconds;
+        private bool savedBreakPhase;
+        private string PreferencesPath => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "StudyControl3",
+            "settings.json");
+
+        public TimeSpan WorkDuration => dateTimePicker1.Value.TimeOfDay;
+        public TimeSpan BreakDuration => dateTimePicker2.Value.TimeOfDay;
+        public bool RepeatTimer => checkBox1.Checked;
+        public bool IncludeBreak => checkBox2.Checked;
+        public bool TimerDisplayEnabled => checkBox3.Checked;
+        public bool WorkCompletionSoundEnabled => checkBox4.Checked;
+        public bool BreakCompletionSoundEnabled => checkBox5.Checked;
+        public string BackgroundImagePath => backgroundImageTextBox.Text;
+        public string CompletionSoundPath => GetSelectedPresetPath(completionSoundComboBox, "Completion");
+        public string WorkBgmPath => workBgmPathTextBox.Text;
+        public string BreakBgmPath => breakBgmPathTextBox.Text;
+        public bool BgmEnabled => bgmCheckBox.Checked;
+        public bool WasTimerRunning => savedTimerRunning;
+        public TimeSpan SavedRemaining => TimeSpan.FromSeconds(savedRemainingSeconds);
+        public bool WasBreakPhase => savedBreakPhase;
+        public int SavedCycleNumber { get; private set; } = 1;
+        public long TotalWorkSeconds { get; private set; }
+        private readonly Dictionary<string, long> dailyWorkSeconds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> dailyWorkMemos = new(StringComparer.Ordinal);
+
+        public void SaveTimerState(bool isRunning, TimeSpan remaining, bool isBreak, int cycleNumber = 1, bool countWorkSecond = false)
+        {
+            savedTimerRunning = isRunning;
+            savedRemainingSeconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+            savedBreakPhase = isBreak;
+            SavedCycleNumber = Math.Max(1, cycleNumber);
+            if (countWorkSecond && !isBreak)
+            {
+                TotalWorkSeconds++;
+                var dateKey = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                dailyWorkSeconds[dateKey] = dailyWorkSeconds.TryGetValue(dateKey, out var seconds) ? seconds + 1 : 1;
+            }
+            SavePreferences();
+        }
+
+        public void SetTimerRunning(bool isRunning)
+        {
+            button1.Text = isRunning ? "停止" : "スタート";
+        }
+
+        public IReadOnlyDictionary<string, long> GetDailyWorkHistory() => new Dictionary<string, long>(dailyWorkSeconds, StringComparer.Ordinal);
+        public IReadOnlyDictionary<string, string> GetDailyWorkMemos() => new Dictionary<string, string>(dailyWorkMemos, StringComparer.Ordinal);
+
+        public void SaveDailyWorkMemo(string dateKey, string memo)
+        {
+            if (!dailyWorkSeconds.ContainsKey(dateKey))
+            {
+                return;
+            }
+
+            dailyWorkMemos[dateKey] = memo;
+            SavePreferences();
+        }
+
+        public Form2()
+        {
+            InitializeComponent();
+            InitializePropertiesSummary();
+            var workingArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+            AutoScroll = true;
+            AutoScrollMinSize = new Size(427, 780);
+            ClientSize = new Size(
+                Math.Min(427, Math.Max(320, workingArea.Width - 32)),
+                Math.Min(780, Math.Max(320, workingArea.Height - 96)));
+            StartPosition = FormStartPosition.CenterScreen;
+            isLoadingPreferences = true;
+            InitializeTimePicker(dateTimePicker1);
+            InitializeTimePicker(dateTimePicker2);
+            backgroundPresetComboBox.Items.Add("プリセット画像を選択");
+            backgroundPresetComboBox.Items.AddRange(new object[]
+            {
+                "夜景", "朝日", "紅葉", "紅葉夜景", "星空"
+            });
+            backgroundPresetComboBox.SelectedIndex = 0;
+            PopulateAudioPresets(completionSoundComboBox, "Completion");
+            PopulateAudioPresets(workBgmComboBox, "BGM");
+            PopulateAudioPresets(breakBgmComboBox, "BGM");
+            isLoadingPreferences = false;
+            LoadPreferences();
+            dateTimePicker1.ValueChanged += preferencesChanged;
+            dateTimePicker2.ValueChanged += preferencesChanged;
+            checkBox1.CheckedChanged += preferencesChanged;
+            checkBox2.CheckedChanged += preferencesChanged;
+            checkBox4.CheckedChanged += preferencesChanged;
+            checkBox5.CheckedChanged += preferencesChanged;
+        }
+
+        private void InitializePropertiesSummary()
+        {
+            var applicationIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
+                ?? (Icon)SystemIcons.Application.Clone();
+            try
+            {
+                propertiesGroupBox.Controls.Add(new PictureBox
+                {
+                    Location = new Point(14, 22),
+                    Size = new Size(48, 48),
+                    SizeMode = PictureBoxSizeMode.CenterImage,
+                    Image = applicationIcon.ToBitmap()
+                });
+            }
+            finally
+            {
+                applicationIcon.Dispose();
+            }
+
+            propertiesGroupBox.Controls.Add(new Label
+            {
+                AutoSize = true,
+                Location = new Point(76, 21),
+                Font = new Font(Font, FontStyle.Bold),
+                Text = "StudyControl3"
+            });
+            propertiesGroupBox.Controls.Add(new Label
+            {
+                AutoSize = true,
+                Location = new Point(76, 39),
+                Text = "StudyControl3 略してStCon3(スタコン3)"
+            });
+            propertiesGroupBox.Controls.Add(new Label
+            {
+                AutoSize = true,
+                Location = new Point(76, 57),
+                Text = "制作者 : かさめ kasame"
+            });
+        }
+
+        private void preferencesChanged(object? sender, EventArgs e)
+        {
+            SavePreferences();
+        }
+
+        private void LoadPreferences()
+        {
+            if (!File.Exists(PreferencesPath))
+            {
+                return;
+            }
+
+            try
+            {
+                var json = File.ReadAllText(PreferencesPath);
+                var preferences = JsonSerializer.Deserialize<FormPreferences>(json);
+                if (preferences is null)
+                {
+                    return;
+                }
+
+                isLoadingPreferences = true;
+                dateTimePicker1.Value = DateTime.Today.AddSeconds(Math.Clamp(preferences.WorkSeconds, 0, 86399));
+                dateTimePicker2.Value = DateTime.Today.AddSeconds(Math.Clamp(preferences.BreakSeconds, 0, 86399));
+                checkBox1.Checked = preferences.RepeatTimer;
+                checkBox2.Checked = preferences.IncludeBreak;
+                checkBox3.Checked = preferences.TimerDisplayEnabled;
+                checkBox4.Checked = preferences.WorkCompletionSoundEnabled;
+                checkBox5.Checked = preferences.BreakCompletionSoundEnabled;
+                bgmCheckBox.Checked = preferences.BgmEnabled;
+                SelectAudioPreset(completionSoundComboBox, preferences.CompletionSoundPreset);
+                SelectAudioPreset(workBgmComboBox, preferences.WorkBgmPreset);
+                SelectAudioPreset(breakBgmComboBox, preferences.BreakBgmPreset);
+                workBgmPathTextBox.Text = GetSavedBgmPath(preferences.WorkBgmPath, preferences.WorkBgmPaths, preferences.SelectedBgmCycleNumber);
+                if (string.IsNullOrWhiteSpace(workBgmPathTextBox.Text))
+                {
+                    workBgmPathTextBox.Text = GetSelectedPresetPath(workBgmComboBox, "BGM");
+                }
+                breakBgmPathTextBox.Text = GetSavedBgmPath(preferences.BreakBgmPath, preferences.BreakBgmPaths, preferences.SelectedBgmCycleNumber);
+                if (string.IsNullOrWhiteSpace(breakBgmPathTextBox.Text))
+                {
+                    breakBgmPathTextBox.Text = GetSelectedPresetPath(breakBgmComboBox, "BGM");
+                }
+                SelectPresetForPath(workBgmComboBox, workBgmPathTextBox.Text);
+                SelectPresetForPath(breakBgmComboBox, breakBgmPathTextBox.Text);
+                SavedCycleNumber = Math.Max(1, preferences.CycleNumber);
+                TotalWorkSeconds = Math.Max(0, preferences.TotalWorkSeconds);
+                dailyWorkSeconds.Clear();
+                foreach (var entry in preferences.DailyWorkSeconds ?? new Dictionary<string, long>())
+                {
+                    if (entry.Value > 0 && DateOnly.TryParseExact(entry.Key, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                    {
+                        dailyWorkSeconds[entry.Key] = entry.Value;
+                    }
+                }
+                dailyWorkMemos.Clear();
+                foreach (var entry in preferences.DailyWorkMemos ?? new Dictionary<string, string>())
+                {
+                    if (dailyWorkSeconds.ContainsKey(entry.Key))
+                    {
+                        dailyWorkMemos[entry.Key] = entry.Value ?? string.Empty;
+                    }
+                }
+                savedTimerRunning = preferences.TimerRunning;
+                savedRemainingSeconds = Math.Clamp(preferences.RemainingSeconds, 0, 86399);
+                savedBreakPhase = preferences.IsBreakPhase;
+                backgroundImageTextBox.Text = preferences.BackgroundImagePath;
+                backgroundPresetComboBox.SelectedIndex = Math.Clamp(preferences.BackgroundPresetIndex, 0, backgroundPresetComboBox.Items.Count - 1);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                MessageBox.Show($"保存済みの設定を読み込めませんでした。\\n{ex.Message}", "設定読み込みエラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                isLoadingPreferences = false;
+            }
+        }
+
+        private void SavePreferences()
+        {
+            if (isLoadingPreferences)
+            {
+                return;
+            }
+
+            var preferences = new FormPreferences
+            {
+                WorkSeconds = (int)WorkDuration.TotalSeconds,
+                BreakSeconds = (int)BreakDuration.TotalSeconds,
+                RepeatTimer = RepeatTimer,
+                IncludeBreak = IncludeBreak,
+                TimerDisplayEnabled = TimerDisplayEnabled,
+                WorkCompletionSoundEnabled = WorkCompletionSoundEnabled,
+                BreakCompletionSoundEnabled = BreakCompletionSoundEnabled,
+                BackgroundImagePath = BackgroundImagePath,
+                BackgroundPresetIndex = backgroundPresetComboBox.SelectedIndex,
+                CompletionSoundPreset = SelectedPresetName(completionSoundComboBox),
+                WorkBgmPreset = SelectedPresetName(workBgmComboBox),
+                BreakBgmPreset = SelectedPresetName(breakBgmComboBox),
+                WorkBgmPath = WorkBgmPath,
+                BreakBgmPath = BreakBgmPath,
+                CycleNumber = SavedCycleNumber,
+                TotalWorkSeconds = TotalWorkSeconds,
+                DailyWorkSeconds = new Dictionary<string, long>(dailyWorkSeconds, StringComparer.Ordinal),
+                DailyWorkMemos = new Dictionary<string, string>(dailyWorkMemos, StringComparer.Ordinal),
+                BgmEnabled = BgmEnabled,
+                TimerRunning = savedTimerRunning,
+                RemainingSeconds = savedRemainingSeconds,
+                IsBreakPhase = savedBreakPhase
+            };
+
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PreferencesPath)!);
+                File.WriteAllText(PreferencesPath, JsonSerializer.Serialize(preferences));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show($"設定を保存できませんでした。\\n{ex.Message}", "設定保存エラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private sealed class FormPreferences
+        {
+            public int WorkSeconds { get; set; }
+            public int BreakSeconds { get; set; }
+            public bool RepeatTimer { get; set; }
+            public bool IncludeBreak { get; set; }
+            public bool TimerDisplayEnabled { get; set; } = true;
+            public bool WorkCompletionSoundEnabled { get; set; }
+            public bool BreakCompletionSoundEnabled { get; set; }
+            public string BackgroundImagePath { get; set; } = string.Empty;
+            public int BackgroundPresetIndex { get; set; }
+            public string CompletionSoundPreset { get; set; } = string.Empty;
+            public string WorkBgmPreset { get; set; } = string.Empty;
+            public string BreakBgmPreset { get; set; } = string.Empty;
+            public string WorkBgmPath { get; set; } = string.Empty;
+            public string BreakBgmPath { get; set; } = string.Empty;
+            public Dictionary<int, string> WorkBgmPaths { get; set; } = new();
+            public Dictionary<int, string> BreakBgmPaths { get; set; } = new();
+            public int CycleNumber { get; set; } = 1;
+            public int SelectedBgmCycleNumber { get; set; } = 1;
+            public bool BgmEnabled { get; set; }
+            public bool TimerRunning { get; set; }
+            public int RemainingSeconds { get; set; }
+            public bool IsBreakPhase { get; set; }
+            public long TotalWorkSeconds { get; set; }
+            public Dictionary<string, long> DailyWorkSeconds { get; set; } = new(StringComparer.Ordinal);
+            public Dictionary<string, string> DailyWorkMemos { get; set; } = new(StringComparer.Ordinal);
+        }
+
+        private void backgroundPresetComboBox_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (isLoadingPreferences)
+            {
+                return;
+            }
+
+            var fileName = backgroundPresetComboBox.SelectedIndex switch
+            {
+                1 => "夜景.jpg",
+                2 => "朝日.jpg",
+                3 => "紅葉.jpg",
+                4 => "紅葉夜景.jpg",
+                5 => "星空.jpg",
+                _ => null
+            };
+
+            if (fileName is null)
+            {
+                SavePreferences();
+                return;
+            }
+
+            var imagePath = Path.Combine(AppContext.BaseDirectory, "Backgrounds", fileName);
+            if (!File.Exists(imagePath))
+            {
+                MessageBox.Show($"プリセット画像が見つかりません。\\n{imagePath}", "画像がありません", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                backgroundPresetComboBox.SelectedIndex = 0;
+                return;
+            }
+
+            backgroundImageTextBox.Text = imagePath;
+            SavePreferences();
+        }
+
+        private void startButton_Click(object sender, EventArgs e)
+        {
+            if (button1.Text == "停止")
+            {
+                StopRequested?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                StartRequested?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private void timerDisplayCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            SavePreferences();
+        }
+
+        private void resetButton_Click(object sender, EventArgs e)
+        {
+            dateTimePicker1.Value = DateTime.Today;
+            dateTimePicker2.Value = DateTime.Today;
+            SavePreferences();
+            ResetRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void backgroundImageButton_Click(object sender, EventArgs e)
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = "画像ファイル|*.bmp;*.jpg;*.jpeg;*.png;*.gif;*.tif;*.tiff|すべてのファイル|*.*",
+                Title = "Form1の背景画像を選択"
+            };
+
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+            {
+                backgroundPresetComboBox.SelectedIndex = 0;
+                backgroundImageTextBox.Text = dialog.FileName;
+                SavePreferences();
+            }
+        }
+
+        private void audioPreset_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (isLoadingPreferences)
+            {
+                return;
+            }
+
+            if (sender == workBgmComboBox)
+            {
+                workBgmPathTextBox.Text = GetSelectedPresetPath(workBgmComboBox, "BGM");
+            }
+            else if (sender == breakBgmComboBox)
+            {
+                breakBgmPathTextBox.Text = GetSelectedPresetPath(breakBgmComboBox, "BGM");
+            }
+
+            SavePreferences();
+        }
+
+        private static string GetSavedBgmPath(string savedPath, Dictionary<int, string> oldCyclePaths, int oldSelectedCycle)
+        {
+            if (!string.IsNullOrWhiteSpace(savedPath))
+            {
+                return savedPath;
+            }
+
+            return oldCyclePaths.TryGetValue(oldSelectedCycle, out var selectedCyclePath)
+                ? selectedCyclePath
+                : oldCyclePaths.TryGetValue(1, out var firstCyclePath) ? firstCyclePath : string.Empty;
+        }
+
+        private static void SelectPresetForPath(ComboBox comboBox, string path)
+        {
+            var presetName = string.IsNullOrWhiteSpace(path) ? "(なし)" : Path.GetFileName(path);
+            var index = comboBox.Items.IndexOf(presetName);
+            comboBox.SelectedIndex = index >= 0 ? index : 0;
+        }
+
+        private void workBgmButton_Click(object sender, EventArgs e)
+        {
+            SelectBgmFile(workBgmComboBox, workBgmPathTextBox, "作業BGMを選択");
+        }
+
+        private void breakBgmButton_Click(object sender, EventArgs e)
+        {
+            SelectBgmFile(breakBgmComboBox, breakBgmPathTextBox, "休憩BGMを選択");
+        }
+
+        private void SelectBgmFile(ComboBox presetComboBox, TextBox pathTextBox, string title)
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = "WAVファイル|*.wav",
+                Title = title,
+                CheckFileExists = true
+            };
+
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            presetComboBox.SelectedIndex = 0;
+            pathTextBox.Text = dialog.FileName;
+            SavePreferences();
+        }
+
+        private void bgmCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            SavePreferences();
+        }
+
+        private void PopulateAudioPresets(ComboBox comboBox, string folderName)
+        {
+            comboBox.Items.Clear();
+            comboBox.Items.Add("(なし)");
+            var directory = Path.Combine(AppContext.BaseDirectory, "Sounds", folderName);
+            if (Directory.Exists(directory))
+            {
+                foreach (var path in Directory.GetFiles(directory, "*.wav").OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
+                {
+                    comboBox.Items.Add(Path.GetFileName(path));
+                }
+            }
+            comboBox.SelectedIndex = 0;
+        }
+
+        private static string SelectedPresetName(ComboBox comboBox)
+        {
+            var name = comboBox.SelectedItem as string;
+            return name is not null && name != "(なし)" ? name : string.Empty;
+        }
+
+        private static string GetSelectedPresetPath(ComboBox comboBox, string folderName)
+        {
+            var name = SelectedPresetName(comboBox);
+            return string.IsNullOrEmpty(name)
+                ? string.Empty
+                : Path.Combine(AppContext.BaseDirectory, "Sounds", folderName, name);
+        }
+
+        private static void SelectAudioPreset(ComboBox comboBox, string presetName)
+        {
+            var index = comboBox.Items.IndexOf(presetName);
+            comboBox.SelectedIndex = index >= 0 ? index : 0;
+        }
+
+        private void okButton_Click(object sender, EventArgs e)
+        {
+            SavePreferences();
+            ApplyRequested?.Invoke(this, EventArgs.Empty);
+            Hide();
+        }
+
+        private void propertiesButton_Click(object sender, EventArgs e)
+        {
+            using var properties = new PropertiesForm(TotalWorkSeconds, GetDailyWorkHistory(), GetDailyWorkMemos(), SaveDailyWorkMemo);
+            properties.ShowDialog(this);
+        }
+
+        public void SetBgmEnabled(bool enabled)
+        {
+            bgmCheckBox.Checked = enabled;
+        }
+
+        private static void InitializeTimePicker(DateTimePicker picker)
+        {
+            picker.Format = DateTimePickerFormat.Custom;
+            picker.CustomFormat = "HH:mm:ss";
+            picker.ShowUpDown = true;
+            picker.Checked = true;
+            picker.Value = DateTime.Today;
+        }
+
+        private void toolStripTextBox1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void toolStripMenuItem1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void タイマーToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void toolStripSeparator1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void dateTimePicker2_ValueChanged(object sender, EventArgs e)
+        {
+
+        }
+    }
+}
