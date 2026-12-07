@@ -34,6 +34,23 @@ namespace StudyControl3
         public bool WorkCompletionSoundEnabled => checkBox4.Checked;
         public bool BreakCompletionSoundEnabled => checkBox5.Checked;
         public string BackgroundImagePath => backgroundImageTextBox.Text;
+        public string BackgroundTheme => backgroundPresetComboBox.SelectedItem as string ?? string.Empty;
+        public Color BackgroundColor => BackgroundTheme switch
+        {
+            "クラシック: 花" => Color.FromArgb(244, 235, 214),
+            "クラシック: 草原" => Color.FromArgb(188, 224, 232),
+            "クラシック: 雨" => Color.FromArgb(177, 201, 212),
+            "クラシック: 雲" => Color.FromArgb(194, 219, 231),
+            "クラシック: 雪" => Color.FromArgb(224, 235, 240),
+            "クラシック: 桜" => Color.FromArgb(250, 235, 238),
+            "クラシック: 紅葉" => Color.FromArgb(239, 226, 205),
+            "クラシック: 金木犀" => Color.FromArgb(250, 244, 226),
+            "クラシック: コスモス" => Color.FromArgb(241, 234, 244),
+            "クラシック: 森林" => Color.FromArgb(27, 62, 51),
+            "クラシック: 夜空" => Color.FromArgb(31, 43, 69),
+            "クラシック: 夜景" => Color.FromArgb(31, 43, 69),
+            _ => SystemColors.Control
+        };
         public string CompletionSoundPath => GetSelectedPresetPath(completionSoundComboBox, "Completion");
         public string WorkBgmPath => workBgmPathTextBox.Text;
         public string BreakBgmPath => breakBgmPathTextBox.Text;
@@ -45,6 +62,7 @@ namespace StudyControl3
         public long TotalWorkSeconds { get; private set; }
         private readonly Dictionary<string, long> dailyWorkSeconds = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> dailyWorkMemos = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> dailyTodos = new(StringComparer.Ordinal);
 
         public void SaveTimerState(bool isRunning, TimeSpan remaining, bool isBreak, int cycleNumber = 1, bool countWorkSecond = false)
         {
@@ -68,6 +86,25 @@ namespace StudyControl3
 
         public IReadOnlyDictionary<string, long> GetDailyWorkHistory() => new Dictionary<string, long>(dailyWorkSeconds, StringComparer.Ordinal);
         public IReadOnlyDictionary<string, string> GetDailyWorkMemos() => new Dictionary<string, string>(dailyWorkMemos, StringComparer.Ordinal);
+        public IReadOnlyDictionary<string, string> GetDailyTodos() => new Dictionary<string, string>(dailyTodos, StringComparer.Ordinal);
+
+        public void SaveDailyTodo(string dateKey, string todo)
+        {
+            if (!DateOnly.TryParseExact(dateKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(todo))
+            {
+                dailyTodos.Remove(dateKey);
+            }
+            else
+            {
+                dailyTodos[dateKey] = todo;
+            }
+            SavePreferences();
+        }
 
         public void SaveDailyWorkMemo(string dateKey, string memo)
         {
@@ -94,10 +131,12 @@ namespace StudyControl3
             isLoadingPreferences = true;
             InitializeTimePicker(dateTimePicker1);
             InitializeTimePicker(dateTimePicker2);
-            backgroundPresetComboBox.Items.Add("プリセット画像を選択");
+            backgroundPresetComboBox.Items.Add("テーマを選択");
             backgroundPresetComboBox.Items.AddRange(new object[]
             {
-                "夜景", "朝日", "紅葉", "紅葉夜景", "星空"
+                "クラシック: 花", "クラシック: 草原", "クラシック: 雨", "クラシック: 雲", "クラシック: 雪",
+                "クラシック: 桜", "クラシック: 紅葉", "クラシック: 金木犀", "クラシック: コスモス",
+                "クラシック: 森林", "クラシック: 夜空", "クラシック: 夜景"
             });
             backgroundPresetComboBox.SelectedIndex = 0;
             PopulateAudioPresets(completionSoundComboBox, "Completion");
@@ -216,11 +255,27 @@ namespace StudyControl3
                         dailyWorkMemos[entry.Key] = entry.Value ?? string.Empty;
                     }
                 }
+                dailyTodos.Clear();
+                foreach (var entry in preferences.DailyTodos ?? new Dictionary<string, string>())
+                {
+                    if (DateOnly.TryParseExact(entry.Key, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _) && !string.IsNullOrWhiteSpace(entry.Value))
+                    {
+                        dailyTodos[entry.Key] = entry.Value;
+                    }
+                }
                 savedTimerRunning = preferences.TimerRunning;
                 savedRemainingSeconds = Math.Clamp(preferences.RemainingSeconds, 0, 86399);
                 savedBreakPhase = preferences.IsBreakPhase;
                 backgroundImageTextBox.Text = preferences.BackgroundImagePath;
-                backgroundPresetComboBox.SelectedIndex = Math.Clamp(preferences.BackgroundPresetIndex, 0, backgroundPresetComboBox.Items.Count - 1);
+                var savedTheme = NormalizeBackgroundTheme(preferences.BackgroundThemeName);
+                var savedThemeIndex = string.IsNullOrWhiteSpace(savedTheme)
+                    ? -1
+                    : backgroundPresetComboBox.Items.IndexOf(savedTheme);
+                backgroundPresetComboBox.SelectedIndex = savedThemeIndex >= 0
+                    ? savedThemeIndex
+                    : string.IsNullOrWhiteSpace(preferences.BackgroundImagePath)
+                        ? GetLegacyBackgroundPresetIndex(preferences.BackgroundPresetIndex)
+                        : 0;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -250,6 +305,7 @@ namespace StudyControl3
                 BreakCompletionSoundEnabled = BreakCompletionSoundEnabled,
                 BackgroundImagePath = BackgroundImagePath,
                 BackgroundPresetIndex = backgroundPresetComboBox.SelectedIndex,
+                BackgroundThemeName = backgroundPresetComboBox.SelectedItem as string ?? string.Empty,
                 CompletionSoundPreset = SelectedPresetName(completionSoundComboBox),
                 WorkBgmPreset = SelectedPresetName(workBgmComboBox),
                 BreakBgmPreset = SelectedPresetName(breakBgmComboBox),
@@ -259,6 +315,7 @@ namespace StudyControl3
                 TotalWorkSeconds = TotalWorkSeconds,
                 DailyWorkSeconds = new Dictionary<string, long>(dailyWorkSeconds, StringComparer.Ordinal),
                 DailyWorkMemos = new Dictionary<string, string>(dailyWorkMemos, StringComparer.Ordinal),
+                DailyTodos = new Dictionary<string, string>(dailyTodos, StringComparer.Ordinal),
                 BgmEnabled = BgmEnabled,
                 TimerRunning = savedTimerRunning,
                 RemainingSeconds = savedRemainingSeconds,
@@ -286,6 +343,7 @@ namespace StudyControl3
             public bool WorkCompletionSoundEnabled { get; set; }
             public bool BreakCompletionSoundEnabled { get; set; }
             public string BackgroundImagePath { get; set; } = string.Empty;
+            public string BackgroundThemeName { get; set; } = string.Empty;
             public int BackgroundPresetIndex { get; set; }
             public string CompletionSoundPreset { get; set; } = string.Empty;
             public string WorkBgmPreset { get; set; } = string.Empty;
@@ -303,6 +361,7 @@ namespace StudyControl3
             public long TotalWorkSeconds { get; set; }
             public Dictionary<string, long> DailyWorkSeconds { get; set; } = new(StringComparer.Ordinal);
             public Dictionary<string, string> DailyWorkMemos { get; set; } = new(StringComparer.Ordinal);
+            public Dictionary<string, string> DailyTodos { get; set; } = new(StringComparer.Ordinal);
         }
 
         private void backgroundPresetComboBox_SelectedIndexChanged(object sender, EventArgs e)
@@ -312,33 +371,34 @@ namespace StudyControl3
                 return;
             }
 
-            var fileName = backgroundPresetComboBox.SelectedIndex switch
-            {
-                1 => "夜景.jpg",
-                2 => "朝日.jpg",
-                3 => "紅葉.jpg",
-                4 => "紅葉夜景.jpg",
-                5 => "星空.jpg",
-                _ => null
-            };
-
-            if (fileName is null)
-            {
-                SavePreferences();
-                return;
-            }
-
-            var imagePath = Path.Combine(AppContext.BaseDirectory, "Backgrounds", fileName);
-            if (!File.Exists(imagePath))
-            {
-                MessageBox.Show($"プリセット画像が見つかりません。\\n{imagePath}", "画像がありません", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                backgroundPresetComboBox.SelectedIndex = 0;
-                return;
-            }
-
-            backgroundImageTextBox.Text = imagePath;
+            backgroundImageTextBox.Clear();
             SavePreferences();
         }
+
+        private string NormalizeBackgroundTheme(string themeName) => themeName switch
+        {
+            "クラシック: 花（ベージュ）" => "クラシック: 花",
+            "クラシック: 草原（水色）" => "クラシック: 草原",
+            "クラシック: 森林（深緑）" => "クラシック: 森林",
+            "クラシック: 夜空（紺）" => "クラシック: 夜空",
+            _ => themeName
+        };
+
+        private static int GetLegacyBackgroundPresetIndex(int legacyIndex) => legacyIndex switch
+        {
+            6 => 1,
+            7 => 2,
+            8 => 3,
+            9 => 4,
+            10 => 5,
+            11 => 6,
+            12 => 7,
+            13 => 8,
+            14 => 9,
+            15 => 10,
+            16 => 11,
+            _ => 0
+        };
 
         private void startButton_Click(object sender, EventArgs e)
         {
@@ -433,7 +493,7 @@ namespace StudyControl3
         {
             using var dialog = new OpenFileDialog
             {
-                Filter = "WAVファイル|*.wav",
+                Filter = "音声ファイル|*.mp3;*.wav|MP3ファイル|*.mp3|WAVファイル|*.wav|すべてのファイル|*.*",
                 Title = title,
                 CheckFileExists = true
             };
@@ -460,7 +520,10 @@ namespace StudyControl3
             var directory = Path.Combine(AppContext.BaseDirectory, "Sounds", folderName);
             if (Directory.Exists(directory))
             {
-                foreach (var path in Directory.GetFiles(directory, "*.wav").OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
+                foreach (var path in Directory.EnumerateFiles(directory)
+                    .Where(path => Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)
+                        || Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
                 {
                     comboBox.Items.Add(Path.GetFileName(path));
                 }
@@ -497,7 +560,13 @@ namespace StudyControl3
 
         private void propertiesButton_Click(object sender, EventArgs e)
         {
-            using var properties = new PropertiesForm(TotalWorkSeconds, GetDailyWorkHistory(), GetDailyWorkMemos(), SaveDailyWorkMemo);
+            using var properties = new PropertiesForm(
+                TotalWorkSeconds,
+                GetDailyWorkHistory(),
+                GetDailyWorkMemos(),
+                SaveDailyWorkMemo,
+                GetDailyTodos(),
+                SaveDailyTodo);
             properties.ShowDialog(this);
         }
 

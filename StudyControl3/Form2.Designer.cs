@@ -269,7 +269,7 @@
             bgmCheckBox.Name = "bgmCheckBox";
             bgmCheckBox.Size = new Size(86, 19);
             bgmCheckBox.TabIndex = 0;
-            bgmCheckBox.Text = "BGMの再生";
+            bgmCheckBox.Text = "BGMの再生（MP3/WAV）";
             bgmCheckBox.UseVisualStyleBackColor = true;
             bgmCheckBox.CheckedChanged += bgmCheckBox_CheckedChanged;
             // 

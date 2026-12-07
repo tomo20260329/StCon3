@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Media;
 using System.Runtime.InteropServices;
+using NAudio.Wave;
 
 namespace StudyControl3
 {
@@ -20,7 +21,10 @@ namespace StudyControl3
         private bool isBreak;
         private Form2? activeSettings;
         private Form2? settingsForm;
-        private SoundPlayer? bgmPlayer;
+        private WaveOutEvent? bgmPlayer;
+        private AudioFileReader? bgmReader;
+        private volatile bool bgmLoopEnabled;
+        private int bgmPlaybackGeneration;
         private string workBgmPath = string.Empty;
         private string breakBgmPath = string.Empty;
         private string? playingBgmPath;
@@ -28,6 +32,7 @@ namespace StudyControl3
         private bool bgmEnabled;
         private int timerSession;
         private int currentCycle = 1;
+        private string backgroundTheme = string.Empty;
 
         public Form1()
         {
@@ -71,26 +76,454 @@ namespace StudyControl3
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            if (BackgroundImage is null || ClientSize.Width <= 0 || ClientSize.Height <= 0)
+            if (ClientSize.Width <= 0 || ClientSize.Height <= 0)
             {
                 base.OnPaintBackground(e);
                 return;
             }
 
-            e.Graphics.Clear(BackColor);
-            var scale = Math.Max(
-                (float)ClientSize.Width / BackgroundImage.Width,
-                (float)ClientSize.Height / BackgroundImage.Height);
-            var width = BackgroundImage.Width * scale;
-            var height = BackgroundImage.Height * scale;
-            var destination = new RectangleF(
-                (ClientSize.Width - width) / 2,
-                (ClientSize.Height - height) / 2,
-                width,
-                height);
+            if (BackgroundImage is not null)
+            {
+                e.Graphics.Clear(BackColor);
+                var scale = Math.Max(
+                    (float)ClientSize.Width / BackgroundImage.Width,
+                    (float)ClientSize.Height / BackgroundImage.Height);
+                var width = BackgroundImage.Width * scale;
+                var height = BackgroundImage.Height * scale;
+                var destination = new RectangleF(
+                    (ClientSize.Width - width) / 2,
+                    (ClientSize.Height - height) / 2,
+                    width,
+                    height);
 
-            e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            e.Graphics.DrawImage(BackgroundImage, destination);
+                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                e.Graphics.DrawImage(BackgroundImage, destination);
+                return;
+            }
+
+            if (backgroundTheme.StartsWith("クラシック:", StringComparison.Ordinal))
+            {
+                DrawModernBackground(e.Graphics);
+                return;
+            }
+
+            base.OnPaintBackground(e);
+        }
+
+        private void DrawModernBackground(Graphics graphics)
+        {
+            var bounds = ClientRectangle;
+            var topColor = BackColor;
+            var bottomColor = backgroundTheme switch
+            {
+                "クラシック: 花" => Color.FromArgb(232, 215, 187),
+                "クラシック: 草原" => Color.FromArgb(235, 215, 157),
+                "クラシック: 雨" => Color.FromArgb(102, 137, 159),
+                "クラシック: 雲" => Color.FromArgb(236, 241, 238),
+                "クラシック: 雪" => Color.FromArgb(177, 205, 221),
+                "クラシック: 桜" => Color.FromArgb(246, 232, 236),
+                "クラシック: 紅葉" => Color.FromArgb(220, 199, 171),
+                "クラシック: 金木犀" => Color.FromArgb(248, 239, 216),
+                "クラシック: コスモス" => Color.FromArgb(239, 230, 243),
+                "クラシック: 森林" => Color.FromArgb(16, 43, 39),
+                "クラシック: 夜空" => Color.FromArgb(48, 65, 98),
+                "クラシック: 夜景" => Color.FromArgb(43, 58, 83),
+                _ => BackColor
+            };
+            using (var gradient = new LinearGradientBrush(bounds, topColor, bottomColor, LinearGradientMode.Vertical))
+            {
+                graphics.FillRectangle(gradient, bounds);
+            }
+
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            if (backgroundTheme == "クラシック: 花")
+            {
+                DrawFlower(graphics, 80, 145, 0.9f, Color.FromArgb(75, 186, 128, 119));
+                DrawFlower(graphics, bounds.Width - 95, bounds.Height - 115, 1.15f, Color.FromArgb(65, 173, 125, 113));
+                DrawFlower(graphics, bounds.Width - 145, 105, 0.55f, Color.FromArgb(55, 199, 157, 125));
+            }
+            else if (backgroundTheme == "クラシック: 草原")
+            {
+                DrawMeadow(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 森林")
+            {
+                DrawPineForest(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 夜空")
+            {
+                DrawNightSky(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 雨")
+            {
+                DrawRain(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 雲")
+            {
+                DrawClouds(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 雪")
+            {
+                DrawSnow(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 桜")
+            {
+                DrawBlossomBranches(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 紅葉")
+            {
+                DrawAutumnLeaves(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 金木犀")
+            {
+                DrawOsmanthus(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: コスモス")
+            {
+                DrawCosmos(graphics, bounds.Width, bounds.Height);
+            }
+            else if (backgroundTheme == "クラシック: 夜景")
+            {
+                DrawCityNight(graphics, bounds.Width, bounds.Height);
+            }
+        }
+
+        private static void DrawRain(Graphics graphics, int width, int height)
+        {
+            using var cloudBrush = new SolidBrush(Color.FromArgb(95, 48, 69, 86));
+            DrawCloud(graphics, cloudBrush, 105, 115, 1.15f);
+            DrawCloud(graphics, cloudBrush, width - 135, 205, 0.9f);
+            using var rainPen = new Pen(Color.FromArgb(65, 224, 239, 244), 2);
+            var random = new Random(41);
+            for (var i = 0; i < 95; i++)
+            {
+                var x = random.Next(0, Math.Max(1, width));
+                var y = random.Next(90, Math.Max(91, height));
+                graphics.DrawLine(rainPen, x, y, x - 8, y + 22);
+            }
+        }
+
+        private static void DrawClouds(Graphics graphics, int width, int height)
+        {
+            using var cloudBrush = new SolidBrush(Color.FromArgb(115, 255, 255, 248));
+            using var distantBrush = new SolidBrush(Color.FromArgb(70, 235, 248, 250));
+            DrawCloud(graphics, distantBrush, 105, 145, 1.35f);
+            DrawCloud(graphics, cloudBrush, width - 155, 110, 1.05f);
+            DrawCloud(graphics, distantBrush, width / 2 + 65, height - 90, 0.82f);
+        }
+
+        private static void DrawCloud(Graphics graphics, Brush brush, int x, int y, float scale)
+        {
+            graphics.FillEllipse(brush, x, y + 18 * scale, 94 * scale, 35 * scale);
+            graphics.FillEllipse(brush, x + 17 * scale, y, 42 * scale, 46 * scale);
+            graphics.FillEllipse(brush, x + 43 * scale, y + 7 * scale, 50 * scale, 42 * scale);
+            graphics.FillEllipse(brush, x + 63 * scale, y + 20 * scale, 34 * scale, 30 * scale);
+        }
+
+        private static void DrawSnow(Graphics graphics, int width, int height)
+        {
+            using var snowBrush = new SolidBrush(Color.FromArgb(155, 255, 255, 255));
+            using var flakePen = new Pen(Color.FromArgb(100, 255, 255, 255), 1.5f);
+            var random = new Random(53);
+            for (var i = 0; i < 75; i++)
+            {
+                var x = random.Next(8, Math.Max(9, width - 8));
+                var y = random.Next(8, Math.Max(9, height - 8));
+                var radius = random.Next(2, 6);
+                if (radius < 4)
+                {
+                    graphics.FillEllipse(snowBrush, x, y, radius, radius);
+                    continue;
+                }
+
+                graphics.DrawLine(flakePen, x - radius, y, x + radius, y);
+                graphics.DrawLine(flakePen, x, y - radius, x, y + radius);
+                graphics.DrawLine(flakePen, x - radius * 0.7f, y - radius * 0.7f, x + radius * 0.7f, y + radius * 0.7f);
+                graphics.DrawLine(flakePen, x - radius * 0.7f, y + radius * 0.7f, x + radius * 0.7f, y - radius * 0.7f);
+            }
+        }
+
+        private static void DrawBlossomBranches(Graphics graphics, int width, int height)
+        {
+            using var petalBrush = new SolidBrush(Color.FromArgb(145, 255, 190, 207));
+            using var lightPetalBrush = new SolidBrush(Color.FromArgb(125, 255, 214, 224));
+            using var petalEdgePen = new Pen(Color.FromArgb(95, 226, 151, 174), 1);
+            var random = new Random(61);
+            for (var i = 0; i < 34; i++)
+            {
+                var x = random.Next(20, Math.Max(21, width - 20));
+                var y = random.Next(25, Math.Max(26, height - 25));
+                var size = random.Next(7, 15);
+                DrawSakuraPetal(graphics, i % 3 == 0 ? lightPetalBrush : petalBrush, petalEdgePen, x, y, size, random.Next(-80, 81));
+            }
+        }
+
+        private static void DrawSakuraPetal(Graphics graphics, Brush brush, Pen outline, int x, int y, int size, int angle)
+        {
+            var state = graphics.Save();
+            graphics.TranslateTransform(x, y);
+            graphics.RotateTransform(angle);
+            using var petal = new GraphicsPath();
+            petal.AddBezier(0, 0, -size * 0.8f, -size * 0.35f, -size * 0.45f, -size, 0, -size);
+            petal.AddBezier(0, -size, size * 0.45f, -size, size * 0.8f, -size * 0.35f, 0, 0);
+            graphics.FillPath(brush, petal);
+            graphics.DrawPath(outline, petal);
+            graphics.Restore(state);
+        }
+
+        private static void DrawAutumnLeaves(Graphics graphics, int width, int height)
+        {
+            using var amberBrush = new SolidBrush(Color.FromArgb(90, 197, 139, 75));
+            using var goldBrush = new SolidBrush(Color.FromArgb(82, 218, 178, 98));
+            using var russetBrush = new SolidBrush(Color.FromArgb(75, 181, 112, 82));
+            var random = new Random(67);
+            for (var i = 0; i < 23; i++)
+            {
+                var x = random.Next(18, Math.Max(19, width - 18));
+                var y = random.Next(18, Math.Max(19, height - 18));
+                var size = random.Next(12, 24);
+                var brush = i % 3 == 0 ? russetBrush : i % 2 == 0 ? goldBrush : amberBrush;
+                DrawMapleLeaf(graphics, brush, x, y, size, random.Next(-70, 71));
+            }
+        }
+
+        private static void DrawMapleLeaf(Graphics graphics, Brush brush, int x, int y, int size, int angle)
+        {
+            var state = graphics.Save();
+            graphics.TranslateTransform(x, y);
+            graphics.RotateTransform(angle);
+            var points = new[]
+            {
+                new PointF(0, -size), new PointF(size * 0.18f, -size * 0.48f),
+                new PointF(size * 0.55f, -size * 0.68f), new PointF(size * 0.45f, -size * 0.28f),
+                new PointF(size, -size * 0.35f), new PointF(size * 0.6f, size * 0.02f),
+                new PointF(size * 0.73f, size * 0.42f), new PointF(size * 0.2f, size * 0.25f),
+                new PointF(0, size * 0.95f), new PointF(-size * 0.2f, size * 0.25f),
+                new PointF(-size * 0.73f, size * 0.42f), new PointF(-size * 0.6f, size * 0.02f),
+                new PointF(-size, -size * 0.35f), new PointF(-size * 0.45f, -size * 0.28f),
+                new PointF(-size * 0.55f, -size * 0.68f), new PointF(-size * 0.18f, -size * 0.48f)
+            };
+            graphics.FillPolygon(brush, points);
+            using var veinPen = new Pen(Color.FromArgb(100, 139, 107, 67), Math.Max(1f, size / 13f));
+            graphics.DrawLine(veinPen, 0, size * 0.72f, 0, -size * 0.76f);
+            graphics.Restore(state);
+        }
+
+        private static void DrawOsmanthus(Graphics graphics, int width, int height)
+        {
+            using var branchPen = new Pen(Color.FromArgb(55, 102, 111, 77), 2);
+            using var leafBrush = new SolidBrush(Color.FromArgb(48, 91, 126, 91));
+            using var flowerBrush = new SolidBrush(Color.FromArgb(95, 231, 177, 82));
+            graphics.DrawBezier(branchPen, 0, height - 80, width * 0.28f, height - 160, width * 0.66f, height - 50, width, height - 170);
+            var random = new Random(79);
+            for (var i = 0; i < 18; i++)
+            {
+                var x = random.Next(15, Math.Max(16, width - 15));
+                var y = random.Next(30, Math.Max(31, height - 35));
+                var leafState = graphics.Save();
+                graphics.TranslateTransform(x, y);
+                graphics.RotateTransform(random.Next(-45, 46));
+                graphics.FillEllipse(leafBrush, -20, -7, 40, 14);
+                graphics.Restore(leafState);
+                for (var j = 0; j < 4; j++)
+                {
+                    var offsetX = random.Next(-7, 8);
+                    var offsetY = random.Next(-7, 8);
+                    graphics.FillEllipse(flowerBrush, x + offsetX, y + offsetY, 5, 5);
+                }
+            }
+        }
+
+        private static void DrawCosmos(Graphics graphics, int width, int height)
+        {
+            using var stemPen = new Pen(Color.FromArgb(95, 92, 130, 92), 2);
+            var flowers = new (int X, int Height, float Scale, Color Color)[]
+            {
+                ((int)(width * 0.055f), 125, 0.56f, Color.FromArgb(150, 195, 115, 166)),
+                ((int)(width * 0.13f), 185, 0.72f, Color.FromArgb(145, 226, 146, 174)),
+                ((int)(width * 0.22f), 105, 0.48f, Color.FromArgb(145, 166, 137, 193)),
+                ((int)(width * 0.79f), 115, 0.5f, Color.FromArgb(145, 215, 132, 169)),
+                ((int)(width * 0.87f), 195, 0.76f, Color.FromArgb(150, 188, 120, 177)),
+                ((int)(width * 0.95f), 145, 0.62f, Color.FromArgb(145, 226, 153, 175)),
+                ((int)(width * 0.34f), 78, 0.38f, Color.FromArgb(115, 192, 135, 184)),
+                ((int)(width * 0.68f), 82, 0.4f, Color.FromArgb(115, 190, 136, 185))
+            };
+            foreach (var flower in flowers)
+            {
+                var stemTop = height - flower.Height;
+                graphics.DrawBezier(stemPen, flower.X, height, flower.X - 8, stemTop + 35, flower.X + 11, stemTop + 16, flower.X, stemTop);
+                DrawCosmosFlower(graphics, flower.X, stemTop, flower.Scale, flower.Color);
+            }
+        }
+
+        private static void DrawCosmosFlower(Graphics graphics, int centerX, int centerY, float scale, Color color)
+        {
+            using var petalBrush = new SolidBrush(color);
+            using var centerBrush = new SolidBrush(Color.FromArgb(175, 244, 202, 92));
+            const int petalCount = 8;
+            for (var i = 0; i < petalCount; i++)
+            {
+                var state = graphics.Save();
+                graphics.TranslateTransform(centerX, centerY);
+                graphics.RotateTransform(i * 360f / petalCount);
+                graphics.FillEllipse(petalBrush, -5 * scale, -22 * scale, 10 * scale, 20 * scale);
+                graphics.Restore(state);
+            }
+            graphics.FillEllipse(centerBrush, centerX - 5 * scale, centerY - 5 * scale, 10 * scale, 10 * scale);
+        }
+
+        private static void DrawFlower(Graphics graphics, int centerX, int centerY, float scale, Color color)
+        {
+            using var petalBrush = new SolidBrush(color);
+            using var centerBrush = new SolidBrush(Color.FromArgb(Math.Min(130, color.A + 40), 214, 169, 91));
+            const int petalCount = 6;
+            for (var i = 0; i < petalCount; i++)
+            {
+                var state = graphics.Save();
+                graphics.TranslateTransform(centerX, centerY);
+                graphics.RotateTransform(i * 360f / petalCount);
+                graphics.FillEllipse(petalBrush, -10 * scale, -35 * scale, 20 * scale, 34 * scale);
+                graphics.Restore(state);
+            }
+            graphics.FillEllipse(centerBrush, centerX - 7 * scale, centerY - 7 * scale, 14 * scale, 14 * scale);
+        }
+
+        private static void DrawMeadow(Graphics graphics, int width, int height)
+        {
+            using var sunBrush = new SolidBrush(Color.FromArgb(145, 255, 227, 155));
+            graphics.FillEllipse(sunBrush, width - 190, 75, 74, 74);
+
+            using var farHillBrush = new SolidBrush(Color.FromArgb(95, 160, 186, 128));
+            using var nearHillBrush = new SolidBrush(Color.FromArgb(125, 139, 169, 105));
+            using var meadowBrush = new SolidBrush(Color.FromArgb(165, 121, 155, 91));
+            using var farHill = new GraphicsPath();
+            farHill.AddBezier(0, height * 0.70f, width * 0.26f, height * 0.53f, width * 0.54f, height * 0.72f, width, height * 0.56f);
+            farHill.AddLine(width, height, 0, height);
+            farHill.CloseFigure();
+            graphics.FillPath(farHillBrush, farHill);
+
+            using var nearHill = new GraphicsPath();
+            nearHill.AddBezier(0, height * 0.80f, width * 0.25f, height * 0.65f, width * 0.62f, height * 0.87f, width, height * 0.68f);
+            nearHill.AddLine(width, height, 0, height);
+            nearHill.CloseFigure();
+            graphics.FillPath(nearHillBrush, nearHill);
+
+            using var meadow = new GraphicsPath();
+            meadow.AddBezier(0, height * 0.88f, width * 0.30f, height * 0.76f, width * 0.65f, height * 0.93f, width, height * 0.79f);
+            meadow.AddLine(width, height, 0, height);
+            meadow.CloseFigure();
+            graphics.FillPath(meadowBrush, meadow);
+
+            DrawFlower(graphics, 72, height - 58, 0.38f, Color.FromArgb(150, 255, 238, 191));
+            DrawFlower(graphics, width - 85, height - 74, 0.48f, Color.FromArgb(145, 255, 226, 173));
+            DrawFlower(graphics, width / 2 - 125, height - 28, 0.28f, Color.FromArgb(130, 255, 242, 205));
+        }
+
+        private static void DrawPineForest(Graphics graphics, int width, int height)
+        {
+            using var distantBrush = new SolidBrush(Color.FromArgb(65, 9, 32, 31));
+            using var forestBrush = new SolidBrush(Color.FromArgb(95, 8, 39, 36));
+            using var nearBrush = new SolidBrush(Color.FromArgb(115, 9, 34, 33));
+            var random = new Random(17);
+            for (var x = -30; x < width + 60; x += 95)
+            {
+                var treeHeight = 110 + random.Next(35, 115);
+                DrawPine(graphics, distantBrush, x, height - 12, treeHeight, 48);
+                DrawPine(graphics, forestBrush, x + 42, height - 4, treeHeight * 0.76f, 42);
+                if (x % 2 == 0)
+                {
+                    DrawPine(graphics, nearBrush, x + 20, 12, treeHeight * 0.54f, 34);
+                }
+            }
+        }
+
+        private static void DrawPine(Graphics graphics, Brush brush, int x, int baseY, float treeHeight, float treeWidth)
+        {
+            var topY = baseY - treeHeight;
+            var points = new[]
+            {
+                new PointF(x, topY),
+                new PointF(x - treeWidth / 2, baseY - treeHeight * 0.32f),
+                new PointF(x - treeWidth * 0.22f, baseY - treeHeight * 0.32f),
+                new PointF(x - treeWidth * 0.68f, baseY - treeHeight * 0.02f),
+                new PointF(x + treeWidth * 0.68f, baseY - treeHeight * 0.02f),
+                new PointF(x + treeWidth * 0.22f, baseY - treeHeight * 0.32f),
+                new PointF(x + treeWidth / 2, baseY - treeHeight * 0.32f)
+            };
+            graphics.FillPolygon(brush, points);
+        }
+
+        private static void DrawNightSky(Graphics graphics, int width, int height)
+        {
+            using var starBrush = new SolidBrush(Color.FromArgb(125, 245, 227, 174));
+            var random = new Random(31);
+            for (var i = 0; i < 70; i++)
+            {
+                var x = random.Next(12, Math.Max(13, width - 12));
+                var y = random.Next(18, Math.Max(19, height - 20));
+                var size = random.Next(2, 5);
+                graphics.FillEllipse(starBrush, x, y, size, size);
+            }
+
+            using var moonBrush = new SolidBrush(Color.FromArgb(150, 244, 224, 172));
+            using var skyBrush = new SolidBrush(Color.FromArgb(245, 39, 54, 82));
+            var moonX = Math.Max(35, width - 115);
+            graphics.FillEllipse(moonBrush, moonX, 75, 48, 48);
+            graphics.FillEllipse(skyBrush, moonX + 16, 65, 45, 45);
+
+            using var waveBrush = new SolidBrush(Color.FromArgb(38, 135, 174, 193));
+            using var waveBrush2 = new SolidBrush(Color.FromArgb(30, 190, 204, 207));
+            using var wave = new GraphicsPath();
+            wave.AddBezier(0, height * 0.86f, width * 0.28f, height * 0.76f, width * 0.65f, height * 0.96f, width, height * 0.82f);
+            wave.AddLine(width, height, 0, height);
+            wave.CloseFigure();
+            graphics.FillPath(waveBrush, wave);
+            using var secondWave = new GraphicsPath();
+            secondWave.AddBezier(0, height * 0.94f, width * 0.34f, height * 0.83f, width * 0.72f, height * 1.02f, width, height * 0.91f);
+            secondWave.AddLine(width, height, 0, height);
+            secondWave.CloseFigure();
+            graphics.FillPath(waveBrush2, secondWave);
+        }
+
+        private static void DrawCityNight(Graphics graphics, int width, int height)
+        {
+            using var skylineBrush = new SolidBrush(Color.FromArgb(190, 22, 32, 52));
+            using var distantBrush = new SolidBrush(Color.FromArgb(125, 36, 48, 68));
+            using var windowBrush = new SolidBrush(Color.FromArgb(190, 246, 209, 137));
+            using var coolWindowBrush = new SolidBrush(Color.FromArgb(145, 159, 205, 217));
+            var random = new Random(83);
+            var x = -18;
+            while (x < width)
+            {
+                var buildingWidth = random.Next(38, 84);
+                var buildingHeight = random.Next(85, Math.Max(86, Math.Min(250, height / 3)));
+                var building = new Rectangle(x, height - buildingHeight, buildingWidth, buildingHeight);
+                graphics.FillRectangle(x % 2 == 0 ? distantBrush : skylineBrush, building);
+                for (var windowY = building.Top + 16; windowY < height - 18; windowY += 24)
+                {
+                    for (var windowX = building.Left + 10; windowX < building.Right - 8; windowX += 18)
+                    {
+                        if (random.Next(100) < 52)
+                        {
+                            graphics.FillRectangle(random.Next(2) == 0 ? windowBrush : coolWindowBrush, windowX, windowY, 5, 8);
+                        }
+                    }
+                }
+                x += buildingWidth - 2;
+            }
+
+            using var moonBrush = new SolidBrush(Color.FromArgb(180, 246, 225, 175));
+            using var moonCutoutBrush = new SolidBrush(Color.FromArgb(250, 43, 58, 83));
+            var moonX = Math.Max(50, width - 190);
+            graphics.FillEllipse(moonBrush, moonX, 75, 58, 58);
+            graphics.FillEllipse(moonCutoutBrush, moonX + 18, 64, 54, 54);
+
+            using var starBrush = new SolidBrush(Color.FromArgb(145, 239, 226, 190));
+            var stars = new[] { new Point(85, 72), new Point(175, 118), new Point(width / 2 + 30, 82), new Point(width - 255, 155), new Point(width / 3, 195) };
+            foreach (var star in stars)
+            {
+                graphics.FillEllipse(starBrush, star.X, star.Y, 3, 3);
+            }
         }
 
         private void clockTimer_Tick(object? sender, EventArgs e)
@@ -338,6 +771,8 @@ namespace StudyControl3
             breakDuration = settings.BreakDuration;
             SetTimerVisibility(settings.TimerDisplayEnabled);
 
+            backgroundTheme = settings.BackgroundTheme;
+            BackColor = settings.BackgroundColor;
             if (!string.IsNullOrWhiteSpace(settings.BackgroundImagePath))
             {
                 ApplyBackgroundImage(settings.BackgroundImagePath);
@@ -457,30 +892,74 @@ namespace StudyControl3
             }
 
             StopBgm();
-            var player = new SoundPlayer(path);
+            AudioFileReader? reader = null;
+            WaveOutEvent? player = null;
+            var playbackGeneration = Volatile.Read(ref bgmPlaybackGeneration);
             try
             {
-                player.Load();
-                player.PlayLooping();
+                reader = new AudioFileReader(path);
+                player = new WaveOutEvent();
+                player.Init(reader);
+                bgmReader = reader;
                 bgmPlayer = player;
                 playingBgmPath = path;
+                bgmLoopEnabled = true;
+                player.PlaybackStopped += (_, args) =>
+                {
+                    if (args.Exception is not null)
+                    {
+                        if (playbackGeneration == Volatile.Read(ref bgmPlaybackGeneration))
+                        {
+                            BeginInvoke(() => MessageBox.Show(
+                                $"BGMを再生できませんでした。MP3またはWAVファイルを確認してください。\n{args.Exception.Message}",
+                                "再生エラー",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error));
+                        }
+                        return;
+                    }
+
+                    if (bgmLoopEnabled && playbackGeneration == Volatile.Read(ref bgmPlaybackGeneration) && ReferenceEquals(bgmPlayer, player))
+                    {
+                        try
+                        {
+                            reader.Position = 0;
+                            player.Play();
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                        }
+                        catch (InvalidOperationException) when (!bgmLoopEnabled || playbackGeneration != Volatile.Read(ref bgmPlaybackGeneration))
+                        {
+                        }
+                    }
+                };
+                player.Play();
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or NAudio.MmException)
             {
-                player.Dispose();
-                MessageBox.Show($"BGMを再生できませんでした。WAVファイルを確認してください。\n{ex.Message}", "再生エラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                bgmLoopEnabled = false;
+                player?.Dispose();
+                reader?.Dispose();
+                bgmPlayer = null;
+                bgmReader = null;
+                playingBgmPath = null;
+                MessageBox.Show($"BGMを再生できませんでした。MP3またはWAVファイルを確認してください。\n{ex.Message}", "再生エラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void StopBgm()
         {
-            if (bgmPlayer is not null)
-            {
-                bgmPlayer.Stop();
-                bgmPlayer.Dispose();
-                bgmPlayer = null;
-            }
+            bgmLoopEnabled = false;
+            Interlocked.Increment(ref bgmPlaybackGeneration);
+            var player = bgmPlayer;
+            var reader = bgmReader;
+            bgmPlayer = null;
+            bgmReader = null;
             playingBgmPath = null;
+            player?.Stop();
+            player?.Dispose();
+            reader?.Dispose();
         }
 
         private void ResetTimer()
