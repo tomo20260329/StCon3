@@ -1,8 +1,13 @@
 param(
-    [string]$IconPath = (Join-Path $PSScriptRoot 'StudyControl3\Assets\my-icon.ico')
+    [string]$IconPath = (Join-Path $PSScriptRoot 'StudyControl3\Assets\my-icon.ico'),
+    [string]$Version = '1.6.2'
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+    throw 'Version must use the major.minor.patch format, for example 1.6.2.'
+}
+$assemblyVersion = "$Version.0"
 
 $root = $PSScriptRoot
 $project = Join-Path $root 'StudyControl3\StudyControl3.csproj'
@@ -91,8 +96,8 @@ try {
 		Remove-Item -LiteralPath $publishDirectory -Recurse -Force
 	}
 
-	Write-Host "Publishing self-contained Windows x64 application with multi-resolution icon from: $IconPath"
-	& dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishDirectory "-p:ApplicationIcon=$temporaryIconPath" -p:Version=1.5.6 -p:AssemblyVersion=1.5.6.0 -p:FileVersion=1.5.6.0
+	Write-Host "Publishing StudyControl3 $Version as a self-contained Windows x64 application with multi-resolution icon from: $IconPath"
+	& dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishDirectory "-p:ApplicationIcon=$temporaryIconPath" "-p:Version=$Version" "-p:AssemblyVersion=$assemblyVersion" "-p:FileVersion=$assemblyVersion"
 	if ($LASTEXITCODE -ne 0) {
 		throw "dotnet publish failed with exit code $LASTEXITCODE."
 	}
@@ -114,8 +119,8 @@ if (-not $compiler) {
 		throw 'The app was published to .\publish, but the Inno Setup compiler (ISCC.exe) was not found. Install Inno Setup 6 or 7, then run this script again to create .\dist\StudyControl3-Setup.exe.'
 	}
 
-	Write-Host 'Building Japanese installer...'
-	& $compiler "/DPublishDir=$publishDirectory" "/DSetupIconPath=$temporaryIconPath" $installerScript
+	Write-Host "Building Japanese installer $Version..."
+	& $compiler "/DPublishDir=$publishDirectory" "/DSetupIconPath=$temporaryIconPath" "/DMyAppVersion=$Version" $installerScript
 	if ($LASTEXITCODE -ne 0) {
 		throw "Inno Setup compiler failed with exit code $LASTEXITCODE."
 	}

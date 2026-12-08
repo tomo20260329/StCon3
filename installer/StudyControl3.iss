@@ -1,5 +1,7 @@
 #define MyAppName "StudyControl3"
-#define MyAppVersion "1.5.6"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.6.2"
+#endif
 #define MyAppPublisher "StudyControl3"
 #define MyAppExeName "StudyControl3.exe"
 #ifndef PublishDir
