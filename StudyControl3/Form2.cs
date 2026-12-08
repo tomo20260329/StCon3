@@ -34,9 +34,17 @@ namespace StudyControl3
         public bool WorkCompletionSoundEnabled => checkBox4.Checked;
         public bool BreakCompletionSoundEnabled => checkBox5.Checked;
         public string BackgroundImagePath => backgroundImageTextBox.Text;
-        public string BackgroundTheme => backgroundPresetComboBox.SelectedItem as string ?? string.Empty;
+        public string BackgroundCategory => backgroundCategoryComboBox.SelectedItem as string ?? "カスタム";
+        public string BackgroundChoice => backgroundPresetComboBox.SelectedItem as string ?? string.Empty;
+        public string BackgroundTheme => BackgroundCategory == "窓"
+            ? $"窓:{BackgroundChoice}"
+            : BackgroundChoice == "テーマを選択" ? string.Empty : BackgroundChoice;
         public Color BackgroundColor => BackgroundTheme switch
         {
+            "窓:晴れ" => Color.FromArgb(113, 190, 232),
+            "窓:曇り" => Color.FromArgb(154, 177, 190),
+            "窓:雨" => Color.FromArgb(104, 139, 165),
+            "窓:雪" => Color.FromArgb(187, 211, 226),
             "クラシック: 花" => Color.FromArgb(244, 235, 214),
             "クラシック: 草原" => Color.FromArgb(188, 224, 232),
             "クラシック: 雨" => Color.FromArgb(177, 201, 212),
@@ -133,14 +141,9 @@ namespace StudyControl3
             isLoadingPreferences = true;
             InitializeTimePicker(dateTimePicker1);
             InitializeTimePicker(dateTimePicker2);
-            backgroundPresetComboBox.Items.Add("テーマを選択");
-            backgroundPresetComboBox.Items.AddRange(new object[]
-            {
-                "クラシック: 花", "クラシック: 草原", "クラシック: 雨", "クラシック: 雲", "クラシック: 雪",
-                "クラシック: 桜", "クラシック: 紅葉", "クラシック: 金木犀", "クラシック: コスモス",
-                "クラシック: 森林", "クラシック: 夜景"
-            });
-            backgroundPresetComboBox.SelectedIndex = 0;
+            backgroundCategoryComboBox.Items.AddRange(new object[] { "カスタム", "窓" });
+            backgroundCategoryComboBox.SelectedIndex = 0;
+            PopulateBackgroundOptions("カスタム");
             PopulateAudioPresets(completionSoundComboBox, "Completion");
             PopulateAudioPresets(workBgmComboBox, "BGM");
             PopulateAudioPresets(breakBgmComboBox, "BGM");
@@ -278,15 +281,39 @@ namespace StudyControl3
                 savedRemainingSeconds = Math.Clamp(preferences.RemainingSeconds, 0, 86399);
                 savedBreakPhase = preferences.IsBreakPhase;
                 backgroundImageTextBox.Text = preferences.BackgroundImagePath;
-                var savedTheme = NormalizeBackgroundTheme(preferences.BackgroundThemeName);
-                var savedThemeIndex = string.IsNullOrWhiteSpace(savedTheme)
-                    ? -1
-                    : backgroundPresetComboBox.Items.IndexOf(savedTheme);
-                backgroundPresetComboBox.SelectedIndex = savedThemeIndex >= 0
-                    ? savedThemeIndex
-                    : string.IsNullOrWhiteSpace(preferences.BackgroundImagePath)
-                        ? GetLegacyBackgroundPresetIndex(preferences.BackgroundPresetIndex)
-                        : 0;
+                var savedCategory = preferences.BackgroundCategoryName;
+                var savedChoice = preferences.BackgroundChoiceName;
+                if (savedCategory == "自然")
+                {
+                    savedCategory = "カスタム";
+                    savedChoice = "テーマを選択";
+                }
+                else if (savedCategory is "まち" or "天気")
+                {
+                    savedCategory = "窓";
+                    if (preferences.BackgroundCategoryName != "天気" || savedChoice is not ("晴れ" or "曇り" or "雨" or "雪"))
+                    {
+                        savedChoice = "晴れ";
+                    }
+                }
+                var categoryIndex = backgroundCategoryComboBox.Items.IndexOf(savedCategory);
+                backgroundCategoryComboBox.SelectedIndex = categoryIndex >= 0 ? categoryIndex : 0;
+                PopulateBackgroundOptions(BackgroundCategory);
+                if (string.IsNullOrWhiteSpace(savedChoice) && BackgroundCategory == "カスタム")
+                {
+                    savedChoice = NormalizeBackgroundTheme(preferences.BackgroundThemeName);
+                    if (string.IsNullOrWhiteSpace(savedChoice))
+                    {
+                        var legacyIndex = GetLegacyBackgroundPresetIndex(preferences.BackgroundPresetIndex);
+                        savedChoice = legacyIndex > 0 && legacyIndex < backgroundPresetComboBox.Items.Count
+                            ? backgroundPresetComboBox.Items[legacyIndex] as string ?? string.Empty
+                            : string.Empty;
+                    }
+                }
+                var savedChoiceIndex = string.IsNullOrWhiteSpace(savedChoice)
+                    ? 0
+                    : backgroundPresetComboBox.Items.IndexOf(savedChoice);
+                backgroundPresetComboBox.SelectedIndex = savedChoiceIndex >= 0 ? savedChoiceIndex : 0;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -315,8 +342,10 @@ namespace StudyControl3
                 WorkCompletionSoundEnabled = WorkCompletionSoundEnabled,
                 BreakCompletionSoundEnabled = BreakCompletionSoundEnabled,
                 BackgroundImagePath = BackgroundImagePath,
-                BackgroundPresetIndex = backgroundPresetComboBox.SelectedIndex,
-                BackgroundThemeName = backgroundPresetComboBox.SelectedItem as string ?? string.Empty,
+                BackgroundCategoryName = BackgroundCategory,
+                BackgroundChoiceName = BackgroundChoice,
+                BackgroundPresetIndex = backgroundCategoryComboBox.SelectedIndex == 0 ? backgroundPresetComboBox.SelectedIndex : 0,
+                BackgroundThemeName = BackgroundTheme,
                 CompletionSoundPreset = SelectedPresetName(completionSoundComboBox),
                 WorkBgmPreset = SelectedPresetName(workBgmComboBox),
                 BreakBgmPreset = SelectedPresetName(breakBgmComboBox),
@@ -358,6 +387,8 @@ namespace StudyControl3
             public bool WorkCompletionSoundEnabled { get; set; }
             public bool BreakCompletionSoundEnabled { get; set; }
             public string BackgroundImagePath { get; set; } = string.Empty;
+            public string BackgroundCategoryName { get; set; } = string.Empty;
+            public string BackgroundChoiceName { get; set; } = string.Empty;
             public string BackgroundThemeName { get; set; } = string.Empty;
             public int BackgroundPresetIndex { get; set; }
             public string CompletionSoundPreset { get; set; } = string.Empty;
@@ -383,6 +414,18 @@ namespace StudyControl3
             public Dictionary<string, string> DailyTodos { get; set; } = new(StringComparer.Ordinal);
         }
 
+        private void backgroundCategoryComboBox_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (isLoadingPreferences)
+            {
+                return;
+            }
+
+            backgroundImageTextBox.Clear();
+            PopulateBackgroundOptions(BackgroundCategory);
+            SavePreferences();
+        }
+
         private void backgroundPresetComboBox_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (isLoadingPreferences)
@@ -392,6 +435,29 @@ namespace StudyControl3
 
             backgroundImageTextBox.Clear();
             SavePreferences();
+        }
+
+        private void PopulateBackgroundOptions(string category)
+        {
+            backgroundPresetComboBox.Items.Clear();
+            if (category == "カスタム")
+            {
+                backgroundPresetComboBox.Items.AddRange(new object[]
+                {
+                    "テーマを選択", "クラシック: 花", "クラシック: 草原", "クラシック: 雨", "クラシック: 雲", "クラシック: 雪",
+                    "クラシック: 桜", "クラシック: 紅葉", "クラシック: 金木犀", "クラシック: コスモス",
+                    "クラシック: 森林", "クラシック: 夜景"
+                });
+            }
+            else if (category == "窓")
+            {
+                backgroundPresetComboBox.Items.AddRange(new object[] { "晴れ", "曇り", "雨", "雪" });
+            }
+
+            if (backgroundPresetComboBox.Items.Count > 0)
+            {
+                backgroundPresetComboBox.SelectedIndex = 0;
+            }
         }
 
         private string NormalizeBackgroundTheme(string themeName) => themeName switch
@@ -454,6 +520,7 @@ namespace StudyControl3
 
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
+                backgroundCategoryComboBox.SelectedIndex = 0;
                 backgroundPresetComboBox.SelectedIndex = 0;
                 backgroundImageTextBox.Text = dialog.FileName;
                 SavePreferences();

@@ -40,6 +40,7 @@
             checkBox5 = new CheckBox();
             label4 = new Label();
             designGroupBox = new GroupBox();
+            backgroundCategoryComboBox = new ComboBox();
             backgroundPresetComboBox = new ComboBox();
             backgroundImageTextBox = new TextBox();
             backgroundImageButton = new Button();
@@ -48,13 +49,6 @@
             propertiesButton = new Button();
             bgmGroupBox = new GroupBox();
             bgmCheckBox = new CheckBox();
-            ambientSoundGroupBox = new GroupBox();
-            ambientSoundCheckBox = new CheckBox();
-            ambientSoundComboBox = new ComboBox();
-            ambientSoundPathTextBox = new TextBox();
-            ambientSoundButton = new Button();
-            ambientSoundVolumeTrackBar = new TrackBar();
-            ambientSoundVolumeLabel = new Label();
             workBgmLabel = new Label();
             workBgmComboBox = new ComboBox();
             workBgmPathTextBox = new TextBox();
@@ -63,6 +57,13 @@
             breakBgmComboBox = new ComboBox();
             breakBgmPathTextBox = new TextBox();
             breakBgmButton = new Button();
+            ambientSoundGroupBox = new GroupBox();
+            ambientSoundCheckBox = new CheckBox();
+            ambientSoundComboBox = new ComboBox();
+            ambientSoundPathTextBox = new TextBox();
+            ambientSoundButton = new Button();
+            ambientSoundVolumeTrackBar = new TrackBar();
+            ambientSoundVolumeLabel = new Label();
             soundGroupBox = new GroupBox();
             completionSoundComboBox = new ComboBox();
             dateTimePicker2 = new DateTimePicker();
@@ -70,6 +71,7 @@
             designGroupBox.SuspendLayout();
             bgmGroupBox.SuspendLayout();
             ambientSoundGroupBox.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)ambientSoundVolumeTrackBar).BeginInit();
             soundGroupBox.SuspendLayout();
             SuspendLayout();
             // 
@@ -185,6 +187,7 @@
             // 
             // designGroupBox
             // 
+            designGroupBox.Controls.Add(backgroundCategoryComboBox);
             designGroupBox.Controls.Add(backgroundPresetComboBox);
             designGroupBox.Controls.Add(backgroundImageTextBox);
             designGroupBox.Controls.Add(backgroundImageButton);
@@ -195,14 +198,24 @@
             designGroupBox.TabStop = false;
             designGroupBox.Text = "デザイン";
             // 
+            // backgroundCategoryComboBox
+            // 
+            backgroundCategoryComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            backgroundCategoryComboBox.FormattingEnabled = true;
+            backgroundCategoryComboBox.Location = new Point(12, 22);
+            backgroundCategoryComboBox.Name = "backgroundCategoryComboBox";
+            backgroundCategoryComboBox.Size = new Size(105, 23);
+            backgroundCategoryComboBox.TabIndex = 0;
+            backgroundCategoryComboBox.SelectedIndexChanged += backgroundCategoryComboBox_SelectedIndexChanged;
+            // 
             // backgroundPresetComboBox
             // 
             backgroundPresetComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
             backgroundPresetComboBox.FormattingEnabled = true;
-            backgroundPresetComboBox.Location = new Point(12, 22);
+            backgroundPresetComboBox.Location = new Point(123, 22);
             backgroundPresetComboBox.Name = "backgroundPresetComboBox";
-            backgroundPresetComboBox.Size = new Size(364, 23);
-            backgroundPresetComboBox.TabIndex = 0;
+            backgroundPresetComboBox.Size = new Size(253, 23);
+            backgroundPresetComboBox.TabIndex = 1;
             backgroundPresetComboBox.SelectedIndexChanged += backgroundPresetComboBox_SelectedIndexChanged;
             // 
             // backgroundImageTextBox
@@ -275,87 +288,11 @@
             bgmCheckBox.AutoSize = true;
             bgmCheckBox.Location = new Point(12, 22);
             bgmCheckBox.Name = "bgmCheckBox";
-            bgmCheckBox.Size = new Size(86, 19);
+            bgmCheckBox.Size = new Size(165, 19);
             bgmCheckBox.TabIndex = 0;
             bgmCheckBox.Text = "BGMの再生（MP3/WAV）";
             bgmCheckBox.UseVisualStyleBackColor = true;
             bgmCheckBox.CheckedChanged += bgmCheckBox_CheckedChanged;
-            // 
-            // ambientSoundGroupBox
-            // 
-            ambientSoundGroupBox.Controls.Add(ambientSoundCheckBox);
-            ambientSoundGroupBox.Controls.Add(ambientSoundComboBox);
-            ambientSoundGroupBox.Controls.Add(ambientSoundPathTextBox);
-            ambientSoundGroupBox.Controls.Add(ambientSoundButton);
-            ambientSoundGroupBox.Controls.Add(ambientSoundVolumeTrackBar);
-            ambientSoundGroupBox.Controls.Add(ambientSoundVolumeLabel);
-            ambientSoundGroupBox.Location = new Point(12, 541);
-            ambientSoundGroupBox.Name = "ambientSoundGroupBox";
-            ambientSoundGroupBox.Size = new Size(390, 132);
-            ambientSoundGroupBox.TabIndex = 19;
-            ambientSoundGroupBox.TabStop = false;
-            ambientSoundGroupBox.Text = "環境音（BGMに重ねて再生）";
-            // 
-            // ambientSoundCheckBox
-            // 
-            ambientSoundCheckBox.AutoSize = true;
-            ambientSoundCheckBox.Location = new Point(12, 22);
-            ambientSoundCheckBox.Name = "ambientSoundCheckBox";
-            ambientSoundCheckBox.Size = new Size(114, 19);
-            ambientSoundCheckBox.TabIndex = 0;
-            ambientSoundCheckBox.Text = "環境音を再生";
-            ambientSoundCheckBox.UseVisualStyleBackColor = true;
-            ambientSoundCheckBox.CheckedChanged += ambientSoundCheckBox_CheckedChanged;
-            // 
-            // ambientSoundComboBox
-            // 
-            ambientSoundComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            ambientSoundComboBox.FormattingEnabled = true;
-            ambientSoundComboBox.Location = new Point(12, 48);
-            ambientSoundComboBox.Name = "ambientSoundComboBox";
-            ambientSoundComboBox.Size = new Size(205, 23);
-            ambientSoundComboBox.TabIndex = 1;
-            ambientSoundComboBox.SelectedIndexChanged += audioPreset_SelectedIndexChanged;
-            // 
-            // ambientSoundPathTextBox
-            // 
-            ambientSoundPathTextBox.Location = new Point(12, 74);
-            ambientSoundPathTextBox.Name = "ambientSoundPathTextBox";
-            ambientSoundPathTextBox.ReadOnly = true;
-            ambientSoundPathTextBox.Size = new Size(285, 23);
-            ambientSoundPathTextBox.TabIndex = 2;
-            // 
-            // ambientSoundButton
-            // 
-            ambientSoundButton.Location = new Point(303, 47);
-            ambientSoundButton.Name = "ambientSoundButton";
-            ambientSoundButton.Size = new Size(73, 25);
-            ambientSoundButton.TabIndex = 3;
-            ambientSoundButton.Text = "ファイル選択";
-            ambientSoundButton.UseVisualStyleBackColor = true;
-            ambientSoundButton.Click += ambientSoundButton_Click;
-            // 
-            // ambientSoundVolumeTrackBar
-            // 
-            ambientSoundVolumeTrackBar.Location = new Point(8, 98);
-            ambientSoundVolumeTrackBar.Maximum = 100;
-            ambientSoundVolumeTrackBar.Name = "ambientSoundVolumeTrackBar";
-            ambientSoundVolumeTrackBar.Size = new Size(288, 45);
-            ambientSoundVolumeTrackBar.SmallChange = 1;
-            ambientSoundVolumeTrackBar.LargeChange = 10;
-            ambientSoundVolumeTrackBar.TickFrequency = 10;
-            ambientSoundVolumeTrackBar.Value = 25;
-            ambientSoundVolumeTrackBar.TabIndex = 4;
-            ambientSoundVolumeTrackBar.ValueChanged += ambientSoundVolumeTrackBar_ValueChanged;
-            // 
-            // ambientSoundVolumeLabel
-            // 
-            ambientSoundVolumeLabel.AutoSize = true;
-            ambientSoundVolumeLabel.Location = new Point(300, 108);
-            ambientSoundVolumeLabel.Name = "ambientSoundVolumeLabel";
-            ambientSoundVolumeLabel.Size = new Size(70, 15);
-            ambientSoundVolumeLabel.TabIndex = 5;
-            ambientSoundVolumeLabel.Text = "音量: 25%";
             // 
             // workBgmLabel
             // 
@@ -381,14 +318,14 @@
             workBgmPathTextBox.Location = new Point(12, 75);
             workBgmPathTextBox.Name = "workBgmPathTextBox";
             workBgmPathTextBox.ReadOnly = true;
-            workBgmPathTextBox.Size = new Size(285, 23);
+            workBgmPathTextBox.Size = new Size(273, 23);
             workBgmPathTextBox.TabIndex = 3;
             // 
             // workBgmButton
             // 
-            workBgmButton.Location = new Point(303, 74);
+            workBgmButton.Location = new Point(291, 74);
             workBgmButton.Name = "workBgmButton";
-            workBgmButton.Size = new Size(73, 25);
+            workBgmButton.Size = new Size(85, 25);
             workBgmButton.TabIndex = 4;
             workBgmButton.Text = "ファイル選択";
             workBgmButton.UseVisualStyleBackColor = true;
@@ -418,18 +355,93 @@
             breakBgmPathTextBox.Location = new Point(12, 142);
             breakBgmPathTextBox.Name = "breakBgmPathTextBox";
             breakBgmPathTextBox.ReadOnly = true;
-            breakBgmPathTextBox.Size = new Size(285, 23);
+            breakBgmPathTextBox.Size = new Size(273, 23);
             breakBgmPathTextBox.TabIndex = 7;
             // 
             // breakBgmButton
             // 
-            breakBgmButton.Location = new Point(303, 141);
+            breakBgmButton.Location = new Point(291, 141);
             breakBgmButton.Name = "breakBgmButton";
-            breakBgmButton.Size = new Size(73, 25);
+            breakBgmButton.Size = new Size(85, 25);
             breakBgmButton.TabIndex = 8;
             breakBgmButton.Text = "ファイル選択";
             breakBgmButton.UseVisualStyleBackColor = true;
             breakBgmButton.Click += breakBgmButton_Click;
+            // 
+            // ambientSoundGroupBox
+            // 
+            ambientSoundGroupBox.Controls.Add(ambientSoundCheckBox);
+            ambientSoundGroupBox.Controls.Add(ambientSoundComboBox);
+            ambientSoundGroupBox.Controls.Add(ambientSoundPathTextBox);
+            ambientSoundGroupBox.Controls.Add(ambientSoundButton);
+            ambientSoundGroupBox.Controls.Add(ambientSoundVolumeTrackBar);
+            ambientSoundGroupBox.Controls.Add(ambientSoundVolumeLabel);
+            ambientSoundGroupBox.Location = new Point(12, 541);
+            ambientSoundGroupBox.Name = "ambientSoundGroupBox";
+            ambientSoundGroupBox.Size = new Size(390, 132);
+            ambientSoundGroupBox.TabIndex = 19;
+            ambientSoundGroupBox.TabStop = false;
+            ambientSoundGroupBox.Text = "環境音（BGMに重ねて再生）";
+            // 
+            // ambientSoundCheckBox
+            // 
+            ambientSoundCheckBox.AutoSize = true;
+            ambientSoundCheckBox.Location = new Point(12, 22);
+            ambientSoundCheckBox.Name = "ambientSoundCheckBox";
+            ambientSoundCheckBox.Size = new Size(95, 19);
+            ambientSoundCheckBox.TabIndex = 0;
+            ambientSoundCheckBox.Text = "環境音を再生";
+            ambientSoundCheckBox.UseVisualStyleBackColor = true;
+            ambientSoundCheckBox.CheckedChanged += ambientSoundCheckBox_CheckedChanged;
+            // 
+            // ambientSoundComboBox
+            // 
+            ambientSoundComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            ambientSoundComboBox.FormattingEnabled = true;
+            ambientSoundComboBox.Location = new Point(12, 48);
+            ambientSoundComboBox.Name = "ambientSoundComboBox";
+            ambientSoundComboBox.Size = new Size(205, 23);
+            ambientSoundComboBox.TabIndex = 1;
+            ambientSoundComboBox.SelectedIndexChanged += audioPreset_SelectedIndexChanged;
+            // 
+            // ambientSoundPathTextBox
+            // 
+            ambientSoundPathTextBox.Location = new Point(12, 74);
+            ambientSoundPathTextBox.Name = "ambientSoundPathTextBox";
+            ambientSoundPathTextBox.ReadOnly = true;
+            ambientSoundPathTextBox.Size = new Size(273, 23);
+            ambientSoundPathTextBox.TabIndex = 2;
+            // 
+            // ambientSoundButton
+            // 
+            ambientSoundButton.Location = new Point(291, 47);
+            ambientSoundButton.Name = "ambientSoundButton";
+            ambientSoundButton.Size = new Size(85, 25);
+            ambientSoundButton.TabIndex = 3;
+            ambientSoundButton.Text = "ファイル選択";
+            ambientSoundButton.UseVisualStyleBackColor = true;
+            ambientSoundButton.Click += ambientSoundButton_Click;
+            // 
+            // ambientSoundVolumeTrackBar
+            // 
+            ambientSoundVolumeTrackBar.LargeChange = 10;
+            ambientSoundVolumeTrackBar.Location = new Point(8, 98);
+            ambientSoundVolumeTrackBar.Maximum = 100;
+            ambientSoundVolumeTrackBar.Name = "ambientSoundVolumeTrackBar";
+            ambientSoundVolumeTrackBar.Size = new Size(288, 45);
+            ambientSoundVolumeTrackBar.TabIndex = 4;
+            ambientSoundVolumeTrackBar.TickFrequency = 10;
+            ambientSoundVolumeTrackBar.Value = 25;
+            ambientSoundVolumeTrackBar.ValueChanged += ambientSoundVolumeTrackBar_ValueChanged;
+            // 
+            // ambientSoundVolumeLabel
+            // 
+            ambientSoundVolumeLabel.AutoSize = true;
+            ambientSoundVolumeLabel.Location = new Point(300, 108);
+            ambientSoundVolumeLabel.Name = "ambientSoundVolumeLabel";
+            ambientSoundVolumeLabel.Size = new Size(59, 15);
+            ambientSoundVolumeLabel.TabIndex = 5;
+            ambientSoundVolumeLabel.Text = "音量: 25%";
             // 
             // soundGroupBox
             // 
@@ -475,7 +487,7 @@
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(427, 780);
+            ClientSize = new Size(419, 380);
             Controls.Add(okButton);
             Controls.Add(propertiesButton);
             Controls.Add(propertiesGroupBox);
@@ -504,8 +516,8 @@
             bgmGroupBox.PerformLayout();
             ambientSoundGroupBox.ResumeLayout(false);
             ambientSoundGroupBox.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)ambientSoundVolumeTrackBar).EndInit();
             soundGroupBox.ResumeLayout(false);
-            soundGroupBox.PerformLayout();
             ResumeLayout(false);
             PerformLayout();
         }
@@ -524,6 +536,7 @@
         private CheckBox checkBox5;
         private Label label4;
         private GroupBox designGroupBox;
+        private ComboBox backgroundCategoryComboBox;
         private ComboBox backgroundPresetComboBox;
         private TextBox backgroundImageTextBox;
         private Button backgroundImageButton;
