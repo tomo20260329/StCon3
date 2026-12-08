@@ -1,5 +1,5 @@
 #define MyAppName "StudyControl3"
-#define MyAppVersion "1.5.3"
+#define MyAppVersion "1.5.6"
 #define MyAppPublisher "StudyControl3"
 #define MyAppExeName "StudyControl3.exe"
 #ifndef PublishDir
@@ -31,6 +31,11 @@ Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "デスクトップにショートカットを作成"; GroupDescription: "追加のショートカット:"; Flags: unchecked
+
+[InstallDelete]
+Type: files; Name: "{app}\Sounds\BGM\*.wav"
+Type: files; Name: "{app}\Sounds\Ambience\森林.mp3"
+Type: files; Name: "{app}\Sounds\Ambience\雨.wav"
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -92,7 +92,7 @@ try {
 	}
 
 	Write-Host "Publishing self-contained Windows x64 application with multi-resolution icon from: $IconPath"
-	& dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishDirectory "-p:ApplicationIcon=$temporaryIconPath" -p:Version=1.5.3 -p:AssemblyVersion=1.5.3.0 -p:FileVersion=1.5.3.0
+	& dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishDirectory "-p:ApplicationIcon=$temporaryIconPath" -p:Version=1.5.6 -p:AssemblyVersion=1.5.6.0 -p:FileVersion=1.5.6.0
 	if ($LASTEXITCODE -ne 0) {
 		throw "dotnet publish failed with exit code $LASTEXITCODE."
 	}

@@ -47,7 +47,6 @@ namespace StudyControl3
             "クラシック: 金木犀" => Color.FromArgb(250, 244, 226),
             "クラシック: コスモス" => Color.FromArgb(241, 234, 244),
             "クラシック: 森林" => Color.FromArgb(27, 62, 51),
-            "クラシック: 夜空" => Color.FromArgb(31, 43, 69),
             "クラシック: 夜景" => Color.FromArgb(31, 43, 69),
             _ => SystemColors.Control
         };
@@ -55,6 +54,9 @@ namespace StudyControl3
         public string WorkBgmPath => workBgmPathTextBox.Text;
         public string BreakBgmPath => breakBgmPathTextBox.Text;
         public bool BgmEnabled => bgmCheckBox.Checked;
+        public string AmbientSoundPath => ambientSoundPathTextBox.Text;
+        public bool AmbientSoundEnabled => ambientSoundCheckBox.Checked;
+        public int AmbientSoundVolumePercent => ambientSoundVolumeTrackBar.Value;
         public bool WasTimerRunning => savedTimerRunning;
         public TimeSpan SavedRemaining => TimeSpan.FromSeconds(savedRemainingSeconds);
         public bool WasBreakPhase => savedBreakPhase;
@@ -123,7 +125,7 @@ namespace StudyControl3
             InitializePropertiesSummary();
             var workingArea = Screen.FromPoint(Cursor.Position).WorkingArea;
             AutoScroll = true;
-            AutoScrollMinSize = new Size(427, 780);
+            AutoScrollMinSize = new Size(427, 905);
             ClientSize = new Size(
                 Math.Min(427, Math.Max(320, workingArea.Width - 32)),
                 Math.Min(780, Math.Max(320, workingArea.Height - 96)));
@@ -136,12 +138,13 @@ namespace StudyControl3
             {
                 "クラシック: 花", "クラシック: 草原", "クラシック: 雨", "クラシック: 雲", "クラシック: 雪",
                 "クラシック: 桜", "クラシック: 紅葉", "クラシック: 金木犀", "クラシック: コスモス",
-                "クラシック: 森林", "クラシック: 夜空", "クラシック: 夜景"
+                "クラシック: 森林", "クラシック: 夜景"
             });
             backgroundPresetComboBox.SelectedIndex = 0;
             PopulateAudioPresets(completionSoundComboBox, "Completion");
             PopulateAudioPresets(workBgmComboBox, "BGM");
             PopulateAudioPresets(breakBgmComboBox, "BGM");
+            PopulateAudioPresets(ambientSoundComboBox, "Ambience");
             isLoadingPreferences = false;
             LoadPreferences();
             dateTimePicker1.ValueChanged += preferencesChanged;
@@ -222,7 +225,15 @@ namespace StudyControl3
                 checkBox4.Checked = preferences.WorkCompletionSoundEnabled;
                 checkBox5.Checked = preferences.BreakCompletionSoundEnabled;
                 bgmCheckBox.Checked = preferences.BgmEnabled;
+                ambientSoundCheckBox.Checked = preferences.AmbientSoundEnabled;
+                ambientSoundVolumeTrackBar.Value = Math.Clamp(preferences.AmbientSoundVolumePercent, ambientSoundVolumeTrackBar.Minimum, ambientSoundVolumeTrackBar.Maximum);
+                ambientSoundVolumeLabel.Text = $"音量: {ambientSoundVolumeTrackBar.Value}%";
                 SelectAudioPreset(completionSoundComboBox, preferences.CompletionSoundPreset);
+                SelectAudioPreset(ambientSoundComboBox, preferences.AmbientSoundPreset);
+                ambientSoundPathTextBox.Text = string.IsNullOrWhiteSpace(preferences.AmbientSoundPath)
+                    ? GetSelectedPresetPath(ambientSoundComboBox, "Ambience")
+                    : preferences.AmbientSoundPath;
+                SelectPresetForPath(ambientSoundComboBox, ambientSoundPathTextBox.Text);
                 SelectAudioPreset(workBgmComboBox, preferences.WorkBgmPreset);
                 SelectAudioPreset(breakBgmComboBox, preferences.BreakBgmPreset);
                 workBgmPathTextBox.Text = GetSavedBgmPath(preferences.WorkBgmPath, preferences.WorkBgmPaths, preferences.SelectedBgmCycleNumber);
@@ -311,6 +322,10 @@ namespace StudyControl3
                 BreakBgmPreset = SelectedPresetName(breakBgmComboBox),
                 WorkBgmPath = WorkBgmPath,
                 BreakBgmPath = BreakBgmPath,
+                AmbientSoundPath = AmbientSoundPath,
+                AmbientSoundPreset = SelectedPresetName(ambientSoundComboBox),
+                AmbientSoundEnabled = AmbientSoundEnabled,
+                AmbientSoundVolumePercent = AmbientSoundVolumePercent,
                 CycleNumber = SavedCycleNumber,
                 TotalWorkSeconds = TotalWorkSeconds,
                 DailyWorkSeconds = new Dictionary<string, long>(dailyWorkSeconds, StringComparer.Ordinal),
@@ -350,6 +365,10 @@ namespace StudyControl3
             public string BreakBgmPreset { get; set; } = string.Empty;
             public string WorkBgmPath { get; set; } = string.Empty;
             public string BreakBgmPath { get; set; } = string.Empty;
+            public string AmbientSoundPath { get; set; } = string.Empty;
+            public string AmbientSoundPreset { get; set; } = string.Empty;
+            public bool AmbientSoundEnabled { get; set; }
+            public int AmbientSoundVolumePercent { get; set; } = 25;
             public Dictionary<int, string> WorkBgmPaths { get; set; } = new();
             public Dictionary<int, string> BreakBgmPaths { get; set; } = new();
             public int CycleNumber { get; set; } = 1;
@@ -380,7 +399,7 @@ namespace StudyControl3
             "クラシック: 花（ベージュ）" => "クラシック: 花",
             "クラシック: 草原（水色）" => "クラシック: 草原",
             "クラシック: 森林（深緑）" => "クラシック: 森林",
-            "クラシック: 夜空（紺）" => "クラシック: 夜空",
+            "星空" or "クラシック: 夜空" or "クラシック: 夜空（紺）" => "クラシック: 夜景",
             _ => themeName
         };
 
@@ -456,6 +475,10 @@ namespace StudyControl3
             {
                 breakBgmPathTextBox.Text = GetSelectedPresetPath(breakBgmComboBox, "BGM");
             }
+            else if (sender == ambientSoundComboBox)
+            {
+                ambientSoundPathTextBox.Text = GetSelectedPresetPath(ambientSoundComboBox, "Ambience");
+            }
 
             SavePreferences();
         }
@@ -511,6 +534,23 @@ namespace StudyControl3
         private void bgmCheckBox_CheckedChanged(object sender, EventArgs e)
         {
             SavePreferences();
+        }
+
+        private void ambientSoundCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            SavePreferences();
+        }
+
+        private void ambientSoundVolumeTrackBar_ValueChanged(object? sender, EventArgs e)
+        {
+            ambientSoundVolumeLabel.Text = $"音量: {ambientSoundVolumeTrackBar.Value}%";
+            SavePreferences();
+            ApplyRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void ambientSoundButton_Click(object sender, EventArgs e)
+        {
+            SelectBgmFile(ambientSoundComboBox, ambientSoundPathTextBox, "環境音を選択");
         }
 
         private void PopulateAudioPresets(ComboBox comboBox, string folderName)

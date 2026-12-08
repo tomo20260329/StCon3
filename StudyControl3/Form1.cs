@@ -23,6 +23,9 @@ namespace StudyControl3
         private Form2? settingsForm;
         private WaveOutEvent? bgmPlayer;
         private AudioFileReader? bgmReader;
+        private readonly LoopingAudioPlayer ambientSoundPlayer = new();
+        private string ambientSoundPath = string.Empty;
+        private bool ambientSoundEnabled;
         private volatile bool bgmLoopEnabled;
         private int bgmPlaybackGeneration;
         private string workBgmPath = string.Empty;
@@ -37,6 +40,17 @@ namespace StudyControl3
         public Form1()
         {
             InitializeComponent();
+            ambientSoundPlayer.PlaybackFailed += exception =>
+            {
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke(() => MessageBox.Show(
+                        $"環境音を再生できませんでした。MP3またはWAVファイルを確認してください。\\n{exception.Message}",
+                        "環境音再生エラー",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error));
+                }
+            };
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
             WindowState = FormWindowState.Maximized;
             clockPanel.Resize += (_, _) => ApplyRoundedCorners(clockPanel);
@@ -70,6 +84,8 @@ namespace StudyControl3
                 clockTimer.Dispose();
                 countdownTimer.Dispose();
                 StopBgm();
+                StopAmbientSound();
+                ambientSoundPlayer.Dispose();
                 BackgroundImage?.Dispose();
             };
         }
@@ -611,6 +627,7 @@ namespace StudyControl3
             if (isBreak && breakCompletionSoundEnabled || !isBreak && workCompletionSoundEnabled)
             {
                 StopBgm();
+                StopAmbientSound();
                 await PlayCompletionSound();
             }
 
@@ -678,6 +695,7 @@ namespace StudyControl3
             UpdateCountdownDisplay();
             countdownTimer.Start();
             PlayBgmForPhase(isBreak);
+            PlayAmbientSound();
             settings.SetTimerRunning(true);
             settings.SaveTimerState(true, remaining, isBreak, currentCycle);
         }
@@ -690,6 +708,7 @@ namespace StudyControl3
             UpdateCountdownDisplay();
             PlayBgmForPhase(false);
             countdownTimer.Start();
+            PlayAmbientSound();
             activeSettings?.SaveTimerState(true, remaining, isBreak, currentCycle);
         }
 
@@ -701,6 +720,7 @@ namespace StudyControl3
             UpdateCountdownDisplay();
             PlayBgmForPhase(true);
             countdownTimer.Start();
+            PlayAmbientSound();
             activeSettings?.SaveTimerState(true, remaining, isBreak, currentCycle);
         }
 
@@ -718,6 +738,7 @@ namespace StudyControl3
             else
             {
                 countdownTimer.Stop();
+                StopAmbientSound();
                 label4.Text = "完了";
                 UpdateResponsiveLayout();
                 PlayBgmForPhase(isBreak);
@@ -787,6 +808,7 @@ namespace StudyControl3
             workBgmPath = settings.WorkBgmPath;
             breakBgmPath = settings.BreakBgmPath;
             ApplyBgmSettings(settings.BgmEnabled);
+            ApplyAmbientSoundSettings(settings.AmbientSoundEnabled, settings.AmbientSoundPath, settings.AmbientSoundVolumePercent);
             ConfigureCompletionSound(settings.CompletionSoundPath);
         }
 
@@ -948,6 +970,50 @@ namespace StudyControl3
             }
         }
 
+        private void ApplyAmbientSoundSettings(bool enabled, string path, int volumePercent)
+        {
+            ambientSoundEnabled = enabled;
+            ambientSoundPath = path;
+            ambientSoundPlayer.VolumePercent = volumePercent;
+            if (!ambientSoundEnabled || !countdownTimer.Enabled)
+            {
+                StopAmbientSound();
+                return;
+            }
+
+            PlayAmbientSound();
+        }
+
+        private void PlayAmbientSound()
+        {
+            if (!ambientSoundEnabled || string.IsNullOrWhiteSpace(ambientSoundPath) || !countdownTimer.Enabled)
+            {
+                StopAmbientSound();
+                return;
+            }
+
+            if (!File.Exists(ambientSoundPath))
+            {
+                StopAmbientSound();
+                MessageBox.Show($"環境音ファイルが見つかりません。\\n{ambientSoundPath}", "環境音設定", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                ambientSoundPlayer.PlayLooping(ambientSoundPath);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or NAudio.MmException)
+            {
+                MessageBox.Show($"環境音を再生できませんでした。MP3またはWAVファイルを確認してください。\\n{ex.Message}", "環境音再生エラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void StopAmbientSound()
+        {
+            ambientSoundPlayer.Stop();
+        }
+
         private void StopBgm()
         {
             bgmLoopEnabled = false;
@@ -975,6 +1041,7 @@ namespace StudyControl3
             timerSession++;
             countdownTimer.Stop();
             StopBgm();
+            StopAmbientSound();
             label4.Text = "停止中";
             UpdateResponsiveLayout();
             activeSettings?.SaveTimerState(false, remaining, isBreak, currentCycle);

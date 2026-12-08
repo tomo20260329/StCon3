@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 
@@ -152,11 +153,17 @@ namespace StudyControl3
                 Location = new Point(16, 25),
                 Text = $"累計作業時間: {FormatTotalWorkTime(totalWorkSeconds)}"
             });
-            var historyGrid = new DataGridView
+            var historyTabs = new TabControl
             {
                 Location = new Point(16, 52),
                 Size = new Size(552, 429),
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+            };
+            var historyTab = new TabPage("学習記録");
+            var growthTab = new TabPage("成長状況");
+            var historyGrid = new DataGridView
+            {
+                Dock = DockStyle.Fill,
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
                 AllowUserToResizeRows = false,
@@ -211,7 +218,82 @@ namespace StudyControl3
                 var memo = Convert.ToString(historyGrid.Rows[e.RowIndex].Cells[2].Value) ?? string.Empty;
                 saveDailyWorkMemo(dateKey, memo);
             };
-            historyGroup.Controls.Add(historyGrid);
+            historyTab.Controls.Add(historyGrid);
+
+            const int secondsPerLevel = 30 * 60;
+            var totalStudySeconds = Math.Max(0, totalWorkSeconds);
+            var completedLevelIntervals = totalStudySeconds / secondsPerLevel;
+            var studyLevel = (int)Math.Min(int.MaxValue, completedLevelIntervals + 1);
+            var secondsIntoCurrentLevel = (int)(totalStudySeconds % secondsPerLevel);
+            var secondsToNextLevel = secondsPerLevel - secondsIntoCurrentLevel;
+            var remainingMinutes = secondsToNextLevel / 60;
+            var remainingSeconds = secondsToNextLevel % 60;
+            var growthLevelLabel = new Label
+            {
+                AutoSize = true,
+                Font = new Font(Font, FontStyle.Bold),
+                Location = new Point(24, 28),
+                Text = $"学習レベル  Lv.{studyLevel}"
+            };
+            var growthDescriptionLabel = new Label
+            {
+                AutoSize = true,
+                Location = new Point(24, 68),
+                Text = $"累計学習時間: {FormatTotalWorkTime(totalWorkSeconds)}"
+            };
+            var growthProgressBar = new ProgressBar
+            {
+                Location = new Point(24, 102),
+                Size = new Size(470, 24),
+                Maximum = secondsPerLevel,
+                Value = secondsIntoCurrentLevel,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+            var growthProgressLabel = new Label
+            {
+                AutoSize = true,
+                Location = new Point(24, 136),
+                Text = $"次のレベルまであと {remainingMinutes}分 {remainingSeconds}秒"
+            };
+            var bgmUnlockLabel = new Label
+            {
+                AutoSize = true,
+                Location = new Point(24, 190),
+                Text = studyLevel >= 10 ? "Lv.10達成！自作BGMが解放されました。" : $"自作BGMはLv.10で解放（あと{10 - studyLevel}レベル）"
+            };
+            var bgmLinkLabel = new LinkLabel
+            {
+                AutoSize = true,
+                Location = new Point(24, 216),
+                Text = "Lv.10特典：自作BGMを見る・ダウンロード",
+                Enabled = studyLevel >= 10
+            };
+            bgmLinkLabel.LinkClicked += (_, _) => OpenGitHubLink("https://github.com/tomo20260329/BGM-for-StCon3");
+            var level20UnlockLabel = new Label
+            {
+                AutoSize = true,
+                Location = new Point(24, 260),
+                Text = studyLevel >= 20 ? "Lv.20達成！追加特典が解放されました。" : $"追加特典はLv.20で解放（あと{20 - studyLevel}レベル）"
+            };
+            var level20LinkLabel = new LinkLabel
+            {
+                AutoSize = true,
+                Location = new Point(24, 286),
+                Text = "Lv.20特典を受け取る",
+                Enabled = studyLevel >= 20
+            };
+            level20LinkLabel.LinkClicked += (_, _) => OpenGitHubLink("https://github.com/tomo20260329/StCon3-20");
+            growthTab.Controls.Add(growthLevelLabel);
+            growthTab.Controls.Add(growthDescriptionLabel);
+            growthTab.Controls.Add(growthProgressBar);
+            growthTab.Controls.Add(growthProgressLabel);
+            growthTab.Controls.Add(bgmUnlockLabel);
+            growthTab.Controls.Add(bgmLinkLabel);
+            growthTab.Controls.Add(level20UnlockLabel);
+            growthTab.Controls.Add(level20LinkLabel);
+            historyTabs.TabPages.Add(historyTab);
+            historyTabs.TabPages.Add(growthTab);
+            historyGroup.Controls.Add(historyTabs);
 
             var okButton = new Button
             {
@@ -225,6 +307,21 @@ namespace StudyControl3
             Controls.Add(historyGroup);
             Controls.Add(okButton);
             AcceptButton = okButton;
+        }
+
+        private static void OpenGitHubLink(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show($"GitHubリンクを開けませんでした。\\n{ex.Message}", "リンクを開けません", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private static string FormatTotalWorkTime(long totalSeconds)
